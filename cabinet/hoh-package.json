@@ -1,0 +1,36 @@
+{
+  "formatVersion": 2,
+  "id": "cabinet",
+  "version": "0.2.0",
+  "digest": "sha256:64ace34b122853a3818262921d2b21a4040dbbcc835d9bccd2b7734e17335488",
+  "ui": {
+    "entry": "dist/ui.js"
+  },
+  "requestedPermissions": {
+    "ui": [
+      "page",
+      "secretary"
+    ]
+  },
+  "contributes": {
+    "ui": {
+      "pages": [
+        {
+          "id": "main",
+          "name": "Кабинет",
+          "handler": "mount",
+          "sidebarLabel": "Кабинет"
+        }
+      ]
+    }
+  },
+  "requires": {
+    "services": {
+      "ui": {
+        "protocolVersions": [
+          4
+        ]
+      }
+    }
+  }
+}
