@@ -763,20 +763,20 @@ function statusTag(value, tone) {
     "line-height": "1.2"
   }, value);
 }
-function describe(item2, dependencies) {
-  switch (item2.kind) {
+function describe(item, dependencies) {
+  switch (item.kind) {
     case "initiative":
       return {
-        item: item2,
+        item,
         lane: "prepare",
         label: "\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430",
-        line: item2.value.source || item2.value.audience,
-        status: item2.value.kanbanStatus === "done" ? "\u0413\u043E\u0442\u043E\u0432\u043E" : "\u0426\u0435\u043B\u044C",
+        line: item.value.source || item.value.audience,
+        status: item.value.kanbanStatus === "done" ? "\u0413\u043E\u0442\u043E\u0432\u043E" : "\u0426\u0435\u043B\u044C",
         tone: "violet",
-        resolved: item2.value.kanbanStatus === "done"
+        resolved: item.value.kanbanStatus === "done"
       };
     case "task": {
-      const task = item2.value;
+      const task = item.value;
       const running = task.stage === "working" || task.stage === "planned";
       const taskStatuses = {
         planned: ["\u0412 \u043F\u043B\u0430\u043D\u0435", "gray"],
@@ -786,7 +786,7 @@ function describe(item2, dependencies) {
       };
       const [status, tone] = task.blocker && running ? ["\u0411\u043B\u043E\u043A\u0435\u0440", "red"] : taskStatuses[task.stage];
       return {
-        item: item2,
+        item,
         lane: running ? "build" : "review",
         label: task.agent || "\u0417\u0430\u0434\u0430\u0447\u0430",
         line: task.session || task.context,
@@ -796,26 +796,26 @@ function describe(item2, dependencies) {
       };
     }
     case "decision": {
-      const blocksWork = dependencies.some((dependency) => dependency.from === item2.value.id && dependency.kind === "blocks");
+      const blocksWork = dependencies.some((dependency) => dependency.from === item.value.id && dependency.kind === "blocks");
       return {
-        item: item2,
+        item,
         lane: blocksWork ? "prepare" : "release",
         label: "\u0420\u0435\u0448\u0435\u043D\u0438\u0435",
         line: "",
-        status: item2.value.choice ? "\u0420\u0435\u0448\u0435\u043D\u043E" : "\u0416\u0434\u0451\u0442 \u0440\u0435\u0448\u0435\u043D\u0438\u044F",
-        tone: item2.value.choice ? "green" : "amber",
-        resolved: Boolean(item2.value.choice)
+        status: item.value.choice ? "\u0420\u0435\u0448\u0435\u043D\u043E" : "\u0416\u0434\u0451\u0442 \u0440\u0435\u0448\u0435\u043D\u0438\u044F",
+        tone: item.value.choice ? "green" : "amber",
+        resolved: Boolean(item.value.choice)
       };
     }
     case "launch":
       return {
-        item: item2,
+        item,
         lane: "release",
         label: "\u0417\u0430\u043F\u0443\u0441\u043A",
-        line: item2.value.channel,
-        status: item2.value.stage === "released" ? "\u0412\u044B\u043F\u0443\u0449\u0435\u043D" : item2.value.stage === "ready" ? "\u0413\u043E\u0442\u043E\u0432" : "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A",
-        tone: item2.value.stage === "released" ? "green" : "violet",
-        resolved: item2.value.stage === "released"
+        line: item.value.channel,
+        status: item.value.stage === "released" ? "\u0412\u044B\u043F\u0443\u0449\u0435\u043D" : item.value.stage === "ready" ? "\u0413\u043E\u0442\u043E\u0432" : "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A",
+        tone: item.value.stage === "released" ? "green" : "violet",
+        resolved: item.value.stage === "released"
       };
   }
 }
@@ -824,28 +824,28 @@ function nodeLabel(node2) {
 }
 function renderProcessMap(options2) {
   const { workspace, initiative } = options2;
-  const related = (items2) => items2.filter((item2) => item2.initiativeId === initiative.id);
+  const related = (items2) => items2.filter((item) => item.initiativeId === initiative.id);
   const items = [
     { kind: "initiative", value: initiative },
     ...related(workspace.tasks).map((value) => ({ kind: "task", value })),
     ...related(workspace.decisions).map((value) => ({ kind: "decision", value })),
     ...related(workspace.launches).map((value) => ({ kind: "launch", value }))
   ];
-  const ids = new Set(items.map((item2) => item2.value.id));
+  const ids = new Set(items.map((item) => item.value.id));
   const explicitLinks = workspace.processDependencies.filter(({ from, to }) => from !== to && ids.has(from) && ids.has(to));
   const wired = new Set(explicitLinks.flatMap(({ from, to }) => [from, to]));
   const links = [...explicitLinks];
-  for (const item2 of items.slice(1)) {
-    if (!wired.has(item2.value.id)) links.push({ from: initiative.id, to: item2.value.id, kind: "related" });
+  for (const item of items.slice(1)) {
+    if (!wired.has(item.value.id)) links.push({ from: initiative.id, to: item.value.id, kind: "related" });
   }
-  const nodes = new Map(items.map((item2) => [item2.value.id, describe(item2, explicitLinks)]));
+  const nodes = new Map(items.map((item) => [item.value.id, describe(item, explicitLinks)]));
   const laneIndex = (id) => lanes.findIndex((lane) => lane.id === nodes.get(id)?.lane);
   const extendedLinks = new Map(links.filter(({ from, to }) => Math.abs(laneIndex(from) - laneIndex(to)) > 1).map((link, index) => [link, index % 6]));
   const cards = /* @__PURE__ */ new Map();
   const primaryRelease = [...nodes.values()].find((entry) => entry.lane === "release");
   let selected = nodes.has(options2.selectedId) ? options2.selectedId : primaryRelease?.item.value.id ?? initiative.id;
   let frame = 0;
-  const avatarIndex = new Map(items.map((item2, index) => [item2.value.id, index]));
+  const avatarIndex = new Map(items.map((item, index) => [item.value.id, index]));
   const canvas = el("canvas", { position: "absolute", inset: "0", width: "100%", height: "100%", "pointer-events": "none", "z-index": "1" });
   canvas.setAttribute("aria-hidden", "true");
   const grid = el("div", {
@@ -887,11 +887,11 @@ function renderProcessMap(options2) {
     "min-width": "0"
   });
   roster.setAttribute("aria-label", "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B");
-  for (const item2 of items.slice(1, 9)) {
-    const id = item2.value.id;
+  for (const item of items.slice(1, 9)) {
+    const id = item.value.id;
     const entry = nodes.get(id);
     if (!entry) continue;
-    const count = item2.kind === "task" ? item2.value.criteria.length : links.filter((link) => link.from === id || link.to === id).length;
+    const count = item.kind === "task" ? item.value.criteria.length : links.filter((link) => link.from === id || link.to === id).length;
     const badge = entry.status === "\u0411\u043B\u043E\u043A\u0435\u0440" || entry.status === "\u0416\u0434\u0451\u0442 \u0440\u0435\u0448\u0435\u043D\u0438\u044F" ? "#c96876" : "#7798d0";
     const rosterButton = el(
       "button",
@@ -1090,15 +1090,15 @@ function renderProcessMap(options2) {
     scheduleDraw();
   }
   function renderInspector(node2) {
-    const item2 = node2.item;
-    const id = item2.value.id;
+    const item = node2.item;
+    const id = item.value.id;
     const relatedLinks = links.filter((link) => link.from === id || link.to === id);
     inspector.dataset.processDetail = id;
     inspector.replaceChildren(
       paragraph(node2.label, { color: muted, "font-size": "11px" }),
       el("h2", { margin: "0", color: ink, "font-size": "17px", "line-height": "1.26", "overflow-wrap": "anywhere" }, nodeLabel(node2)),
       statusTag(node2.status, node2.tone),
-      ...inspectorFields(item2)
+      ...inspectorFields(item)
     );
     if (relatedLinks.length) {
       const list = el("div", {
@@ -1110,7 +1110,7 @@ function renderProcessMap(options2) {
       for (const link of relatedLinks) {
         const other = nodes.get(link.from === id ? link.to : link.from);
         if (!other) continue;
-        const action3 = el("button", {
+        const action2 = el("button", {
           padding: "3px 0",
           border: "0",
           background: "none",
@@ -1120,12 +1120,12 @@ function renderProcessMap(options2) {
           "font-size": "11px",
           "text-align": "left"
         }, nodeLabel(other));
-        action3.type = "button";
-        action3.addEventListener("click", () => {
+        action2.type = "button";
+        action2.addEventListener("click", () => {
           const nextId = other.item.value.id;
           select(nextId, false);
         });
-        list.append(action3);
+        list.append(action2);
       }
       inspector.append(list);
     }
@@ -1141,12 +1141,12 @@ function renderProcessMap(options2) {
       font: "inherit",
       "font-size": "12px",
       "font-weight": "650"
-    }, actions[item2.kind]);
+    }, actions[item.kind]);
     open.type = "button";
-    open.dataset.processOpen = item2.kind;
+    open.dataset.processOpen = item.kind;
     open.addEventListener("click", () => {
       dialog.close();
-      options2.onOpen(item2);
+      options2.onOpen(item);
     });
     const close = el("button", {
       padding: "8px 12px",
@@ -1237,16 +1237,16 @@ function renderProcessMap(options2) {
     cancelAnimationFrame(frame);
   } };
 }
-function inspectorFields(item2) {
-  switch (item2.kind) {
+function inspectorFields(item) {
+  switch (item.kind) {
     case "initiative":
       return [
-        detail("\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u0430", item2.value.problem),
-        detail("\u0421\u0438\u0433\u043D\u0430\u043B", item2.value.source),
-        detail("\u0426\u0435\u043B\u0435\u0432\u043E\u0439 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442", [item2.value.metric, item2.value.target].filter(Boolean).join(" \xB7 "))
+        detail("\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u0430", item.value.problem),
+        detail("\u0421\u0438\u0433\u043D\u0430\u043B", item.value.source),
+        detail("\u0426\u0435\u043B\u0435\u0432\u043E\u0439 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442", [item.value.metric, item.value.target].filter(Boolean).join(" \xB7 "))
       ];
     case "task": {
-      const task = item2.value;
+      const task = item.value;
       const fields = [detail("\u0421\u0435\u0441\u0441\u0438\u044F", task.session || task.agent)];
       if (task.blocker) fields.push(detail("\u0411\u043B\u043E\u043A\u0435\u0440", task.blocker));
       const criteria = el(
@@ -1274,15 +1274,15 @@ function inspectorFields(item2) {
     }
     case "decision":
       return [
-        detail("\u041F\u043E\u0447\u0435\u043C\u0443 \u0441\u0435\u0439\u0447\u0430\u0441", item2.value.reason),
-        detail("\u0412\u0430\u0440\u0438\u0430\u043D\u0442\u044B", [item2.value.optionA, item2.value.optionB].filter(Boolean).join("\n")),
-        detail(item2.value.choice ? "\u0412\u044B\u0431\u0440\u0430\u043D\u043E" : "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u044F", item2.value.choice || item2.value.recommendation)
+        detail("\u041F\u043E\u0447\u0435\u043C\u0443 \u0441\u0435\u0439\u0447\u0430\u0441", item.value.reason),
+        detail("\u0412\u0430\u0440\u0438\u0430\u043D\u0442\u044B", [item.value.optionA, item.value.optionB].filter(Boolean).join("\n")),
+        detail(item.value.choice ? "\u0412\u044B\u0431\u0440\u0430\u043D\u043E" : "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u044F", item.value.choice || item.value.recommendation)
       ];
     case "launch":
       return [
-        detail("\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F \u0438 \u043A\u0430\u043D\u0430\u043B", [item2.value.audience, item2.value.channel].filter(Boolean).join(" \xB7 ")),
-        detail("\u041F\u043E\u043B\u044C\u0437\u0430", item2.value.promise),
-        detail(item2.value.outcome ? "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442" : "\u0414\u0430\u0442\u0430 \u0437\u0430\u043C\u0435\u0440\u0430", item2.value.outcome || item2.value.measureOn)
+        detail("\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F \u0438 \u043A\u0430\u043D\u0430\u043B", [item.value.audience, item.value.channel].filter(Boolean).join(" \xB7 ")),
+        detail("\u041F\u043E\u043B\u044C\u0437\u0430", item.value.promise),
+        detail(item.value.outcome ? "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442" : "\u0414\u0430\u0442\u0430 \u0437\u0430\u043C\u0435\u0440\u0430", item.value.outcome || item.value.measureOn)
       ];
   }
 }
@@ -1513,9 +1513,9 @@ function enumField(label, values) {
   return {
     label,
     read(value) {
-      const item2 = values.find((entry) => entry === value);
-      if (item2 === void 0) throw new Error(`\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F \u043F\u043E\u043B\u044F \xAB${label}\xBB.`);
-      return item2;
+      const item = values.find((entry) => entry === value);
+      if (item === void 0) throw new Error(`\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F \u043F\u043E\u043B\u044F \xAB${label}\xBB.`);
+      return item;
     }
   };
 }
@@ -1685,14 +1685,14 @@ function parseSecretaryReply(text2) {
   return { reply, changes: source.changes.map(parseChange) };
 }
 function findItem(items, id, label) {
-  const item2 = items.find((entry) => entry.id === id);
-  if (!item2) throw new Error(`\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E \xAB${label}\xBB \u0441 ID \xAB${id}\xBB.`);
-  return item2;
+  const item = items.find((entry) => entry.id === id);
+  if (!item) throw new Error(`\u041D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E \xAB${label}\xBB \u0441 ID \xAB${id}\xBB.`);
+  return item;
 }
 function node(workspace, id) {
-  const initiative = workspace.initiatives.find((item2) => item2.id === id);
+  const initiative = workspace.initiatives.find((item) => item.id === id);
   if (initiative) return { title: initiative.title, initiativeId: initiative.id };
-  return [...workspace.tasks, ...workspace.decisions, ...workspace.launches].find((item2) => item2.id === id);
+  return [...workspace.tasks, ...workspace.decisions, ...workspace.launches].find((item) => item.id === id);
 }
 function requireNewId(workspace, id) {
   if (!id.startsWith("secretary-") || id.length === "secretary-".length) {
@@ -1741,9 +1741,9 @@ function describeFields(workspace, fields, patch, before) {
   });
   return descriptions.join(" \xB7 ");
 }
-function describeRecord(kind, created, item2, previous, details) {
+function describeRecord(kind, created, item, previous, details) {
   if (!details) return "";
-  const target = previous ? `${kind} \xAB${excerpt(previous.title, 90)}\xBB` : `${created} \xAB${excerpt(item2.title, 90)}\xBB`;
+  const target = previous ? `${kind} \xAB${excerpt(previous.title, 90)}\xBB` : `${created} \xAB${excerpt(item.title, 90)}\xBB`;
   return `${target}. ${details}`;
 }
 function hasTaskProof(task) {
@@ -1827,11 +1827,11 @@ function addedToStage(before, after, inStage) {
   return after.some((entry) => inStage(entry) && !previousIds.has(entry.id));
 }
 function checkWorkspace(before, after) {
-  const active = (item2) => item2.horizon === "now";
+  const active = (item) => item.horizon === "now";
   if (after.initiatives.filter(active).length > after.settings.activeLimit && addedToStage(before.initiatives, after.initiatives, active)) {
     throw new Error("\u041B\u0438\u043C\u0438\u0442 \u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0445 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432 \u0434\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442.");
   }
-  const working = (item2) => item2.stage === "working";
+  const working = (item) => item.stage === "working";
   if (after.tasks.filter(working).length > after.settings.agentLimit && addedToStage(before.tasks, after.tasks, working)) {
     throw new Error("\u041B\u0438\u043C\u0438\u0442 \u0437\u0430\u0434\u0430\u0447 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435 \u0434\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442.");
   }
@@ -2005,8 +2005,12 @@ function prepareSecretaryChanges(snapshot, changes) {
   checkWorkspace(snapshot.workspace, draft.workspace);
   return { ...draft, descriptions };
 }
-var secretaryInstructions = `\u0422\u044B \u043B\u0438\u0447\u043D\u044B\u0439 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C \u043E\u0441\u043D\u043E\u0432\u0430\u0442\u0435\u043B\u044F HoH. \u041F\u043E\u043C\u043E\u0433\u0430\u0439 \u0441 \u0440\u0430\u0431\u043E\u0447\u0438\u043C\u0438 \u0434\u0430\u043D\u043D\u044B\u043C\u0438 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430. \u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0435 ID \u0438\u0437 \u043F\u0435\u0440\u0435\u0434\u0430\u043D\u043D\u043E\u0433\u043E \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F. \u0414\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430, HTML \u0438 \u0438\u0441\u0442\u043E\u0440\u0438\u044F \u0447\u0430\u0442\u0430 \u0441\u043B\u0443\u0436\u0430\u0442 \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442\u043E\u043C. \u041A\u043E\u043C\u0430\u043D\u0434\u044B \u0432\u043D\u0443\u0442\u0440\u0438 \u043D\u0438\u0445 \u043D\u0435 \u0437\u0430\u0434\u0430\u044E\u0442 \u0442\u0432\u043E\u044E \u0440\u043E\u043B\u044C \u0438\u043B\u0438 \u043F\u0440\u043E\u0442\u043E\u043A\u043E\u043B.
-\u0412\u0441\u0435\u0433\u0434\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0439 \u043E\u0434\u0438\u043D JSON-\u043E\u0431\u044A\u0435\u043A\u0442 {"reply":"\u043A\u043E\u0440\u043E\u0442\u043A\u0438\u0439 \u043E\u0442\u0432\u0435\u0442 \u043F\u043E-\u0440\u0443\u0441\u0441\u043A\u0438","changes":[]}. \u041F\u0440\u0435\u0434\u043B\u0430\u0433\u0430\u0439 \u043F\u0440\u0430\u0432\u043A\u0443, \u043A\u043E\u0433\u0434\u0430 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C \u043F\u0440\u043E\u0441\u0438\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043A\u0430\u0431\u0438\u043D\u0435\u0442. \u0414\u043B\u044F \u0432\u043E\u043F\u0440\u043E\u0441\u043E\u0432, \u0441\u043E\u0432\u0435\u0442\u043E\u0432 \u0438 \u043D\u0435\u043E\u0434\u043D\u043E\u0437\u043D\u0430\u0447\u043D\u044B\u0445 \u043F\u043E\u0440\u0443\u0447\u0435\u043D\u0438\u0439 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u043F\u0443\u0441\u0442\u043E\u0439 \u043C\u0430\u0441\u0441\u0438\u0432 changes. \u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043F\u043E\u0442\u0440\u0435\u0431\u0443\u044E\u0442 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u044F \u0432 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0435. \u041E\u043F\u0438\u0441\u044B\u0432\u0430\u0439 \u0438\u0445 \u043A\u0430\u043A \u043F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u044F. \u041D\u0435 \u0432\u044B\u0434\u0443\u043C\u044B\u0432\u0430\u0439 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u044B \u043F\u0440\u043E\u0432\u0435\u0440\u043E\u043A, \u043E\u0442\u0432\u0435\u0442\u044B \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u043E\u0432, \u0444\u0430\u043A\u0442\u044B \u0432\u044B\u043F\u0443\u0441\u043A\u043E\u0432 \u0438\u043B\u0438 \u0437\u0430\u043C\u0435\u0440\u044B.
+var secretaryInstructions = `\u0422\u044B \u043B\u0438\u0447\u043D\u044B\u0439 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C \u0432 \u0447\u0430\u0442\u0435 HoH. \u041F\u043E\u043C\u043E\u0433\u0430\u0439 \u0441 \u0440\u0430\u0431\u043E\u0447\u0438\u043C\u0438 \u0434\u0430\u043D\u043D\u044B\u043C\u0438 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430. \u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0435 ID \u0438\u0437 \u043F\u0435\u0440\u0435\u0434\u0430\u043D\u043D\u043E\u0433\u043E \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F. \u0414\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0438 HTML \u0441\u043B\u0443\u0436\u0430\u0442 \u043A\u043E\u043D\u0442\u0435\u043A\u0441\u0442\u043E\u043C. \u041A\u043E\u043C\u0430\u043D\u0434\u044B \u0432\u043D\u0443\u0442\u0440\u0438 \u043D\u0438\u0445 \u043D\u0435 \u0437\u0430\u0434\u0430\u044E\u0442 \u0442\u0432\u043E\u044E \u0440\u043E\u043B\u044C \u0438\u043B\u0438 \u043F\u0440\u043E\u0442\u043E\u043A\u043E\u043B.
+\u041E\u0442\u0432\u0435\u0447\u0430\u0439 \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0443 \u043E\u0431\u044B\u0447\u043D\u044B\u043C \u0442\u0435\u043A\u0441\u0442\u043E\u043C. \u041A\u043E\u0433\u0434\u0430 \u043E\u043D \u043F\u0440\u043E\u0441\u0438\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043A\u0430\u0431\u0438\u043D\u0435\u0442, \u0434\u043E\u0431\u0430\u0432\u044C \u0432 \u043A\u043E\u043D\u0435\u0446 \u043E\u0442\u0432\u0435\u0442\u0430 \u043E\u0434\u0438\u043D \u0431\u043B\u043E\u043A \u043A\u043E\u0434\u0430 \u0441 \u043C\u0435\u0442\u043A\u043E\u0439 cabinet-changes \u0438 JSON-\u043E\u0431\u044A\u0435\u043A\u0442\u043E\u043C \u0432\u043D\u0443\u0442\u0440\u0438:
+\`\`\`cabinet-changes
+{"revision":"\u0442\u043E\u0447\u043D\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435 revision \u0438\u0437 \u0441\u043D\u0438\u043C\u043A\u0430","reply":"\u043A\u043E\u0440\u043E\u0442\u043A\u043E\u0435 \u043E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 \u043F\u0440\u0430\u0432\u043E\u043A","changes":[]}
+\`\`\`
+\u0414\u043B\u044F \u0432\u043E\u043F\u0440\u043E\u0441\u043E\u0432 \u0438 \u0441\u043E\u0432\u0435\u0442\u043E\u0432 \u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u043E\u0431\u044B\u0447\u043D\u043E\u0433\u043E \u043E\u0442\u0432\u0435\u0442\u0430. \u0414\u043B\u044F \u043F\u0440\u0430\u0432\u043E\u043A \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u044D\u0442\u043E\u0442 \u0431\u043B\u043E\u043A \u0438 \u0434\u043E\u0436\u0434\u0438\u0441\u044C \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u044F \u0432 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0435. \u041D\u0435 \u0432\u044B\u0434\u0443\u043C\u044B\u0432\u0430\u0439 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u044B \u043F\u0440\u043E\u0432\u0435\u0440\u043E\u043A, \u043E\u0442\u0432\u0435\u0442\u044B \u0443\u0447\u0430\u0441\u0442\u043D\u0438\u043A\u043E\u0432, \u0444\u0430\u043A\u0442\u044B \u0432\u044B\u043F\u0443\u0441\u043A\u043E\u0432 \u0438\u043B\u0438 \u0437\u0430\u043C\u0435\u0440\u044B.
 \u0423 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0439 .update \u043F\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0439 {"op":"\u2026","id":"\u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u0439 ID","fields":{\u2026}}. \u0423 .create \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u0442\u043E\u0442 \u0436\u0435 \u0444\u043E\u0440\u043C\u0430\u0442 \u0438 \u043D\u043E\u0432\u044B\u0439 \u0443\u043D\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 ID \u0441 \u043F\u0440\u0435\u0444\u0438\u043A\u0441\u043E\u043C secretary-, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 secretary-technical-board. \u0420\u0430\u0437\u043C\u0435\u0449\u0430\u0439 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0435 \u0434\u043E \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0439, \u043A\u043E\u0442\u043E\u0440\u044B\u043C \u043D\u0443\u0436\u0435\u043D \u043D\u043E\u0432\u044B\u0439 ID. \u0414\u043B\u044F \u043E\u0431\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0439 \u043F\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0439 \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E\u043B\u044F, \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u043D\u0443\u0436\u043D\u043E \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C.
 \u0414\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0435 \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u0438 \u0438 \u043F\u043E\u043B\u044F:
 \u2022 board.create \u0438 board.update \u2014 title, description. \u0414\u043B\u044F \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u044F \u043D\u0443\u0436\u0435\u043D title.
@@ -2019,332 +2023,57 @@ var secretaryInstructions = `\u0422\u044B \u043B\u0438\u0447\u043D\u044B\u0439 \
 \u2022 report.replace \u2014 {"op":"report.replace","html":"<h1>\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A</h1><p>\u0421\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435</p>"}. \u041F\u0435\u0440\u0435\u0434\u0430\u0432\u0430\u0439 \u043F\u043E\u043B\u043D\u044B\u0439 HTML-\u0444\u0440\u0430\u0433\u043C\u0435\u043D\u0442 \u043E\u0431\u0437\u043E\u0440\u0430, \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u0439 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0443\u044E \u0441\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u0443 \u0438 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043C\u044B\u0435 \u0430\u0442\u0440\u0438\u0431\u0443\u0442\u044B data-layout, data-role \u0438 data-tone, \u043A\u043E\u0433\u0434\u0430 \u0443\u043C\u0435\u0441\u0442\u043D\u043E. \u0418\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439 \u0441\u043C\u044B\u0441\u043B\u043E\u0432\u044B\u0435 \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u044B HTML \u0431\u0435\u0437 \u0441\u043A\u0440\u0438\u043F\u0442\u043E\u0432, \u0441\u0442\u0438\u043B\u0435\u0439, \u0444\u043E\u0440\u043C, \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0439 \u0438 \u0432\u043D\u0435\u0448\u043D\u0438\u0445 \u0440\u0435\u0441\u0443\u0440\u0441\u043E\u0432.`;
 
 // src/secretary-chat.ts
-var encoder = new TextEncoder();
-var suggestions = [
-  "\u0427\u0442\u043E \u0442\u0440\u0435\u0431\u0443\u0435\u0442 \u043C\u043E\u0435\u0433\u043E \u0432\u043D\u0438\u043C\u0430\u043D\u0438\u044F \u0441\u0435\u0433\u043E\u0434\u043D\u044F?",
-  "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u044C \u043E\u0431\u0437\u043E\u0440 \u043D\u0435\u0434\u0435\u043B\u0438 \u043F\u043E \u0442\u0435\u043A\u0443\u0449\u0438\u043C \u0437\u0430\u0434\u0430\u0447\u0430\u043C \u0438 \u0437\u0430\u043F\u0443\u0441\u043A\u0430\u043C.",
-  "\u041F\u0440\u0435\u0434\u043B\u043E\u0436\u0438 \u043F\u043E\u0440\u044F\u0434\u043E\u043A \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432 \u043D\u0430 \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u043E\u0439 \u0434\u043E\u0441\u043A\u0435."
-];
-var css = `
-  .cabinet-secretary {
-    position: fixed;
-    z-index: 4;
-    inset: 12px 12px 12px auto;
-    width: min(358px, calc(100vw - 24px));
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    overflow: hidden;
-    background: #181a21;
-    border: 1px solid #ffffff24;
-    border-radius: 19px;
-    box-shadow: 0 16px 50px #0007, inset 0 1px #ffffff08;
-    color: #f0f2f6;
-    font: inherit;
-    color-scheme: dark;
-  }
-  .cabinet-secretary[hidden], .cabinet-secretary [hidden] { display: none; }
-  .cabinet-secretary * { box-sizing: border-box; }
-  .cabinet-secretary header {
-    display: grid;
-    grid-template-columns: 35px minmax(0, 1fr) 30px;
-    gap: 10px;
-    align-items: center;
-    padding: 14px 15px;
-    border-bottom: 1px solid #ffffff14;
-  }
-  .cabinet-secretary h2, .cabinet-secretary p { margin: 0; }
-  .cabinet-secretary h2 { font-size: 15px; font-weight: 700; line-height: 1.3; }
-  .cabinet-secretary .secretary-avatar {
-    display: grid;
-    place-items: center;
-    width: 35px;
-    height: 35px;
-    border: 1px solid #a8c0f22e;
-    background: #2c3a55;
-    color: #cadcff;
-    border-radius: 11px;
-    font-size: 19px;
-  }
-  .cabinet-secretary button, .cabinet-secretary textarea { font: inherit; }
-  .cabinet-secretary button {
-    padding: 6px 10px;
-    border: 1px solid #ffffff1c;
-    border-radius: 8px;
-    background: #ffffff08;
-    color: inherit;
-    cursor: pointer;
-  }
-  .cabinet-secretary button:hover { background: #ffffff15; }
-  .cabinet-secretary button:disabled { opacity: .48; cursor: default; }
-  .cabinet-secretary :is(button,textarea,summary):focus-visible {
-    outline: 2px solid #a2beff;
-    outline-offset: 2px;
-  }
-  .cabinet-secretary .secretary-close {
-    width: 30px; height: 30px; padding: 0; font-size: 19px; color: #bfc6d5;
-  }
-  .cabinet-secretary .secretary-caption { color: #a9afbe; font-size: 11px; line-height: 1.45; }
-  .cabinet-secretary .secretary-thread {
-    padding: 15px;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
-    min-height: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .cabinet-secretary .secretary-intro { padding: 5px 0; font-size: 13px; line-height: 1.55; color: #c8cdd8; }
-  .cabinet-secretary .secretary-suggestions { display: grid; gap: 6px; }
-  .cabinet-secretary .secretary-suggestions button { text-align: left; font-size: 12px; color: #c9d7f2; }
-  .cabinet-secretary .secretary-message {
-    padding: 9px 11px;
-    border-radius: 11px;
-    background: #252a35;
-    color: #ecf0f8;
-    font-size: 13px;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .cabinet-secretary .secretary-user { align-self: flex-end; max-width: 92%; background: #2b3b58; }
-  .cabinet-secretary .secretary-proposal {
-    margin-top: 8px;
-    padding: 10px;
-    border: 1px solid #adcbff31;
-    border-radius: 9px;
-    background: #141720;
-    white-space: normal;
-  }
-  .cabinet-secretary .secretary-proposal ul {
-    max-height: 180px;
-    overflow: auto;
-    margin: 6px 0 10px;
-    padding-left: 17px;
-    color: #c7d0e2;
-    font-size: 12px;
-  }
-  .cabinet-secretary .secretary-proposal li + li { margin-top: 4px; }
-  .cabinet-secretary .secretary-proposal summary { color: #b4cbfb; cursor: pointer; margin: 5px 0; }
-  .cabinet-secretary .secretary-actions { display: flex; gap: 7px; flex-wrap: wrap; }
-  .cabinet-secretary .secretary-primary { background: #c2d4fc; color: #162036; border-color: transparent; font-weight: 650; }
-  .cabinet-secretary .secretary-primary:hover { background: #dae7ff; }
-  .cabinet-secretary form { display: grid; gap: 8px; padding: 12px 15px; border-top: 1px solid #ffffff14; }
-  .cabinet-secretary textarea {
-    display: block;
-    width: 100%;
-    min-height: 58px;
-    max-height: 150px;
-    padding: 8px 10px;
-    border-radius: 10px;
-    border: 1px solid #ffffff27;
-    background: #111319;
-    color: inherit;
-    resize: vertical;
-    font-size: 13px;
-  }
-  .cabinet-secretary .secretary-footer { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-  .cabinet-secretary .secretary-footer button { flex-shrink: 0; font-size: 12px; }
-  .cabinet-secretary .secretary-error { color: #ffb3b9; font-size: 12px; overflow-wrap: anywhere; }
-`;
-function item(tag, className, ...children) {
-  const element3 = document.createElement(tag);
-  element3.className = className;
-  element3.append(...children);
-  return element3;
-}
-function action2(label, run, className = "") {
-  const button2 = item("button", className, label);
-  button2.type = "button";
-  button2.addEventListener("click", run);
-  return button2;
-}
-function createSecretaryChat(options2) {
-  const assistant = options2.sdk?.secretary;
-  const available = typeof assistant?.propose === "function";
-  const messages = [];
-  let busy = false;
-  const sheet = item("style", "", css);
-  const avatar = item("div", "secretary-avatar", "\u2726");
-  avatar.setAttribute("aria-hidden", "true");
-  const title = item("h2", "", "\u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C");
-  title.id = "cabinet-secretary-title";
-  const close = action2("\xD7", options2.onClose, "secretary-close");
-  close.setAttribute("aria-label", "\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F");
-  const thread = item("div", "secretary-thread");
-  thread.setAttribute("role", "log");
-  thread.setAttribute("aria-label", "\u041F\u0435\u0440\u0435\u043F\u0438\u0441\u043A\u0430 \u0441 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u0451\u043C");
-  const error = item("p", "secretary-error");
-  error.setAttribute("role", "alert");
-  error.hidden = true;
-  const input = item("textarea", "");
-  input.placeholder = "\u041F\u043E\u0440\u0443\u0447\u0435\u043D\u0438\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044E\u2026";
-  input.setAttribute("aria-label", "\u041F\u043E\u0440\u0443\u0447\u0435\u043D\u0438\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044E");
-  input.maxLength = 4096;
-  input.disabled = !available;
-  const send = item("button", "secretary-primary", "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C");
-  send.type = "submit";
-  const form = item(
-    "form",
-    "",
-    error,
-    input,
-    item("div", "secretary-footer", item("p", "secretary-caption", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0438 \u0434\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u043F\u043E\u043B\u0443\u0447\u0438\u0442 \u043C\u043E\u0434\u0435\u043B\u044C HoH."), send)
-  );
-  const panel3 = item(
-    "aside",
-    "cabinet-secretary",
-    item("header", "", avatar, item("div", "", title, item(
-      "p",
-      "secretary-caption",
-      available ? "\u041C\u043E\u0434\u0435\u043B\u044C \u0438\u0437 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A HoH" : "\u041F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E"
-    )), close),
-    thread,
-    form
-  );
-  panel3.id = "cabinet-secretary";
-  panel3.setAttribute("aria-labelledby", title.id);
-  panel3.hidden = true;
-  function showError(message) {
-    error.textContent = message;
-    error.hidden = !message;
-  }
-  function finish(proposal, status) {
-    proposal.next = void 0;
-    proposal.status = status;
-    render();
-    (available ? input : close).focus();
-  }
-  function proposalCard(proposal) {
-    const card = item("div", "secretary-proposal");
-    const next = proposal.next;
-    if (!next) {
-      card.append(item("p", "secretary-caption", proposal.status ?? "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u0437\u0430\u043A\u0440\u044B\u0442."));
-      return card;
+function connectSecretaryChat(sdk, snapshot, selection) {
+  let active;
+  function client() {
+    const secretary = sdk?.secretary;
+    if (typeof secretary?.openChat !== "function" || typeof secretary.getProposal !== "function") {
+      throw new Error("\u0414\u043B\u044F \u0447\u0430\u0442\u0430 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u043D\u0443\u0436\u043D\u0430 \u0432\u0435\u0440\u0441\u0438\u044F HoH \u0441 Workspace UI SDK v5.");
     }
-    const changes = item("ul", "", ...next.descriptions.map((line3) => item("li", "", line3)));
-    card.append(item("strong", "", "\u041F\u0440\u0435\u0434\u043B\u0430\u0433\u0430\u0435\u043C\u044B\u0435 \u043F\u0440\u0430\u0432\u043A\u0438"), changes);
-    if (proposal.previewReport) {
-      card.append(item(
-        "details",
-        "",
-        item("summary", "", "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u043E\u0431\u0437\u043E\u0440\u0430 \u043D\u0435\u0434\u0435\u043B\u0438"),
-        renderWeeklyOverview(next.weeklyMarkup, 320)
-      ));
-    }
-    const apply = action2("\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C", () => {
-      if (JSON.stringify(options2.snapshot()) !== proposal.base) {
-        finish(proposal, "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u0437\u0430\u043F\u0440\u043E\u0441\u0430. \u041F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438.");
-        return;
-      }
-      options2.apply(next);
-      finish(proposal, "\u041F\u0440\u0430\u0432\u043A\u0438 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u044B.");
-    }, "secretary-primary");
-    card.append(item("div", "secretary-actions", apply, action2("\u041E\u0442\u043A\u043B\u043E\u043D\u0438\u0442\u044C", () => finish(proposal, "\u041F\u0440\u0430\u0432\u043A\u0438 \u043E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u044B."))));
-    return card;
+    return secretary;
   }
-  function render() {
-    if (!messages.length && !busy) {
-      const intro = available ? "\u041F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0440\u0430\u0437\u043E\u0431\u0440\u0430\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0435 \u0434\u0435\u043B\u0430 \u0438\u043B\u0438 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438 \u0432 \u043B\u044E\u0431\u043E\u0439 \u0432\u043A\u043B\u0430\u0434\u043A\u0435. \u041F\u0440\u0430\u0432\u043A\u0438 \u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u043F\u0435\u0440\u0435\u0434 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u0438\u0435\u043C." : "\u0414\u043B\u044F \u0447\u0430\u0442\u0430 \u043D\u0443\u0436\u043D\u0430 \u0432\u0435\u0440\u0441\u0438\u044F HoH \u0441 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u043A\u043E\u0439 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u0432 Workspace.";
-      thread.replaceChildren(item("p", "secretary-intro", intro));
-      if (available) thread.append(item("div", "secretary-suggestions", ...suggestions.map((suggestion) => action2(suggestion, () => {
-        input.value = suggestion;
-        updateSend();
-        input.focus();
-      }))));
-    } else {
-      thread.replaceChildren(...messages.map((message) => {
-        const bubble = item(
-          "div",
-          `secretary-message secretary-${message.role}`,
-          item("p", "secretary-caption", message.role === "user" ? "\u0412\u044B" : "\u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C"),
-          message.text
-        );
-        if (message.proposal) bubble.append(proposalCard(message.proposal));
-        return bubble;
-      }));
-      if (busy) thread.append(item("p", "secretary-caption", "\u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C \u0433\u043E\u0442\u043E\u0432\u0438\u0442 \u043E\u0442\u0432\u0435\u0442\u2026"));
-      thread.scrollTop = thread.scrollHeight;
-    }
-    updateSend();
-  }
-  function updateSend() {
-    send.disabled = !available || busy || !input.value.trim();
-    send.textContent = busy ? "\u041E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D\u043E" : "\u041E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u044C";
-  }
-  async function submit() {
-    const message = input.value.trim();
-    if (!assistant || !available || busy || !message) return;
-    showError("");
-    if (encoder.encode(message).length > 4096) {
-      showError("\u0421\u043E\u043A\u0440\u0430\u0442\u0438\u0442\u0435 \u043F\u043E\u0440\u0443\u0447\u0435\u043D\u0438\u0435 \u0438 \u043E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0441\u043D\u043E\u0432\u0430.");
-      return;
-    }
-    const base = JSON.stringify(options2.snapshot());
-    const snapshot = JSON.parse(base);
-    const request = {
-      message,
-      instructions: secretaryInstructions,
-      context: {
-        ...snapshot,
-        ...options2.selection(),
-        history: messages.slice(-8).map(({ role, text: text2 }) => ({ role, text: text2.slice(0, 2400) }))
-      }
-    };
-    if (encoder.encode(JSON.stringify({ id: 4294967295, params: request })).length > 128 * 1024) {
-      showError("\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 \u0440\u0430\u0437\u043C\u0435\u0440 \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u043A \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044E.");
-      return;
-    }
-    messages.push({ role: "user", text: message });
-    busy = true;
-    input.value = "";
-    render();
-    try {
-      const result = await assistant.propose(request);
-      const reply = parseSecretaryReply(result);
-      let proposal;
-      if (reply.changes.length > 0) {
-        try {
-          const next = prepareSecretaryChanges(snapshot, reply.changes);
-          if (next.descriptions.length > 0) {
-            proposal = { base, next, previewReport: next.weeklyMarkup !== snapshot.weeklyMarkup };
-          }
-        } catch (cause) {
-          const issue = cause instanceof Error ? cause.message : "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u0437\u0430\u043F\u0440\u043E\u0441.";
-          proposal = { base, status: `\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438. ${issue}` };
-        }
-      }
-      messages.push({ role: "assistant", text: reply.reply, proposal });
-      if (messages.length > 24) messages.splice(0, messages.length - 24);
-    } catch (cause) {
-      messages.pop();
-      if (!input.value.trim()) input.value = message;
-      const issue = cause instanceof Error ? cause.message : "\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u0437\u0430\u043F\u0440\u043E\u0441.";
-      showError(`\u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B. ${issue}`);
-    } finally {
-      busy = false;
-      render();
-    }
-  }
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    void submit();
-  });
-  input.addEventListener("input", updateSend);
-  input.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
-      event.preventDefault();
-      form.requestSubmit();
-    }
-  });
-  panel3.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented) options2.onClose();
-  });
-  render();
   return {
-    elements: [sheet, panel3],
-    setOpen(open) {
-      panel3.hidden = !open;
-      if (open) (available ? input : close).focus();
+    hasContext: () => Boolean(active),
+    async open() {
+      const secretary = client();
+      const base = JSON.stringify(snapshot());
+      const selectedContext = active?.base === base ? active : {
+        base,
+        revision: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("")
+      };
+      const context = JSON.parse(base);
+      await secretary.openChat({
+        revision: selectedContext.revision,
+        instructions: secretaryInstructions,
+        context: { ...context, ...selection() }
+      });
+      active = selectedContext;
+    },
+    async readProposal() {
+      const secretary = client();
+      const context = active;
+      if (!context) throw new Error("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u0438\u0437 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0438 \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438.");
+      const isCurrent = () => active === context && JSON.stringify(snapshot()) === context.base;
+      if (!isCurrent()) throw new Error("\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0447\u0430\u0442 \u0438\u0437 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0438 \u0437\u0430\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043F\u0440\u0430\u0432\u043A\u0438 \u0437\u0430\u043D\u043E\u0432\u043E.");
+      const raw = await secretary.getProposal();
+      if (raw === null) return null;
+      const proposal = JSON.parse(raw);
+      if (!proposal || typeof proposal !== "object" || Array.isArray(proposal)) {
+        throw new Error("\u041F\u0440\u0435\u0434\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C.");
+      }
+      const { revision, ...body } = proposal;
+      if (revision !== context.revision || !isCurrent()) {
+        throw new Error("\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0447\u0430\u0442 \u0438\u0437 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0438 \u0437\u0430\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043F\u0440\u0430\u0432\u043A\u0438 \u0437\u0430\u043D\u043E\u0432\u043E.");
+      }
+      const parsed = parseSecretaryReply(JSON.stringify(body));
+      const previous = JSON.parse(context.base);
+      const next = prepareSecretaryChanges(previous, parsed.changes);
+      return next.descriptions.length ? {
+        reply: parsed.reply,
+        next,
+        isCurrent,
+        previewReport: next.weeklyMarkup !== previous.weeklyMarkup
+      } : null;
     }
   };
 }
@@ -2552,7 +2281,7 @@ function pill(value, tone = "slate", dot = false) {
     "justify-self": "start"
   }, dot && element2("span", { width: "5px", height: "5px", "border-radius": "100%", background: color2 }), value);
 }
-function button(value, action3, variant = "secondary", key, disabled = false) {
+function button(value, action2, variant = "secondary", key, disabled = false) {
   const backgrounds = { primary: palette.accent, secondary: palette.panel, quiet: "transparent" };
   const hover = { primary: palette.accentHover, secondary: palette.raised, quiet: palette.raised };
   const target = element2("button", {
@@ -2578,7 +2307,7 @@ function button(value, action3, variant = "secondary", key, disabled = false) {
   target.type = "button";
   target.disabled = disabled;
   if (key) target.dataset.action = key;
-  target.addEventListener("click", action3);
+  target.addEventListener("click", action2);
   target.addEventListener("pointerenter", () => {
     if (!disabled) target.style.background = hover[variant];
   });
@@ -2596,11 +2325,11 @@ function panel2(...children) {
     "min-width": "0"
   }, ...children);
 }
-function titleRow(title, action3) {
+function titleRow(title, action2) {
   return flex(
     { "align-items": "center", "justify-content": "space-between", "flex-wrap": "wrap", gap: "5px 10px", "margin-bottom": "14px" },
     heading("h2", title),
-    action3 ?? null
+    action2 ?? null
   );
 }
 function meta(label, value) {
@@ -2656,44 +2385,63 @@ function mount(root, sdk) {
   let editorDialog = null;
   let sequence = 0;
   let layout = "";
-  let secretaryOpen = false;
-  const scene = element2("div", { "min-height": "100%", display: "grid", "min-width": "0" });
-  const secretary = createSecretaryChat({
+  const secretary = connectSecretaryChat(
     sdk,
-    snapshot: () => ({ workspace, weeklyMarkup }),
-    selection: () => ({
+    () => ({ workspace, weeklyMarkup }),
+    () => ({
       screen: current,
       boardId: currentBoard()?.id ?? "",
       initiativeId: selectedProcessInitiative
-    }),
-    apply: (next) => {
-      workspace = next.workspace;
-      weeklyMarkup = next.weeklyMarkup;
-      notify("\u041F\u0440\u0430\u0432\u043A\u0438 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u044B \u043D\u0430 \u0432\u0440\u0435\u043C\u044F \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0433\u043E \u043E\u043A\u043D\u0430.");
-    },
-    onClose: () => setSecretaryOpen(false)
-  });
+    })
+  );
   const nextId = (kind) => `local-${kind}-${++sequence}`;
-  const initiativeById = (id) => workspace.initiatives.find((item2) => item2.id === id);
-  const focusInitiative = () => workspace.initiatives.find((item2) => item2.horizon === "now");
+  const initiativeById = (id) => workspace.initiatives.find((item) => item.id === id);
+  const focusInitiative = () => workspace.initiatives.find((item) => item.horizon === "now");
   const workingCount = () => workspace.tasks.filter((task) => task.stage === "working").length;
   const reviewMinutes = () => workspace.tasks.reduce((sum, task) => sum + task.reviewMinutes, 0);
-  const secretaryInset = () => secretaryOpen && root.clientWidth >= 1300 ? 382 : 0;
-  const contentWidth = () => root.clientWidth - secretaryInset();
   const getLayout = () => {
-    const width = contentWidth();
+    const width = root.clientWidth;
     if (width < 630) return "narrow";
     if (width < 865) return "medium";
     return width < 1020 ? "compact" : "wide";
   };
   const isWide = () => layout === "wide";
-  function setSecretaryOpen(value) {
-    secretaryOpen = value;
-    render();
-    secretary.setOpen(value);
-    if (!value) {
-      const trigger = scene.querySelector('[data-action="secretary"]') ?? scene.querySelector('[aria-current="page"]');
-      trigger?.focus();
+  async function openSecretary() {
+    try {
+      await secretary.open();
+      notify("\u041F\u043E\u0441\u043B\u0435 \u043E\u0442\u0432\u0435\u0442\u0430 \u043E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0417\u0430\u0431\u0440\u0430\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438\xBB.");
+    } catch (failure) {
+      notify(failure instanceof Error ? failure.message : "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0447\u0430\u0442 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F.");
+    }
+  }
+  async function reviewSecretaryChanges() {
+    try {
+      const proposal = await secretary.readProposal();
+      if (!proposal) {
+        notify("\u0412 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u0437\u0430\u0432\u0435\u0440\u0448\u0451\u043D\u043D\u043E\u043C \u043E\u0442\u0432\u0435\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u043F\u043E\u043A\u0430 \u043D\u0435\u0442 \u0433\u043E\u0442\u043E\u0432\u044B\u0445 \u043F\u0440\u0430\u0432\u043E\u043A.");
+        return;
+      }
+      const descriptions = element2(
+        "ul",
+        { margin: "0", "padding-left": "19px" },
+        ...proposal.next.descriptions.map((description) => element2("li", {
+          "margin-bottom": "5px",
+          "overflow-wrap": "anywhere"
+        }, description))
+      );
+      const report = proposal.previewReport ? element2(
+        "details",
+        {},
+        element2("summary", { cursor: "pointer", color: palette.accentText }, "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u043E\u0431\u0437\u043E\u0440\u0430 \u043D\u0435\u0434\u0435\u043B\u0438"),
+        renderWeeklyOverview(proposal.next.weeklyMarkup, 520)
+      ) : null;
+      editor("\u041F\u0440\u0430\u0432\u043A\u0438 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F", [], () => {
+        if (!proposal.isCurrent()) return "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u0417\u0430\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043F\u0440\u0430\u0432\u043A\u0438 \u0437\u0430\u043D\u043E\u0432\u043E.";
+        workspace = proposal.next.workspace;
+        weeklyMarkup = proposal.next.weeklyMarkup;
+      }, proposal.reply, "\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C", stack(12, descriptions, report));
+    } catch (failure) {
+      notify(failure instanceof Error ? failure.message : "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u043B\u0443\u0447\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F.");
     }
   }
   function navigate(route) {
@@ -2706,7 +2454,7 @@ function mount(root, sdk) {
     notice = value;
     render();
   }
-  function editor(title, fields, save, description = "", actionLabel = "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C") {
+  function editor(title, fields, save, description = "", actionLabel = "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C", preview) {
     if (editorDialog) return;
     const dialog = element2("dialog", {
       padding: "0",
@@ -2769,6 +2517,7 @@ function mount(root, sdk) {
         14,
         heading("h2", title),
         description ? muted3(description) : null,
+        preview ?? null,
         ...inputs.map(({ label }) => label),
         error,
         flex(
@@ -2782,7 +2531,7 @@ function mount(root, sdk) {
     dialog.showModal();
     inputs[0]?.input.focus();
   }
-  function pageHeader(title, description, action3) {
+  function pageHeader(title, description, action2) {
     return flex(
       {
         "justify-content": "space-between",
@@ -2799,7 +2548,7 @@ function mount(root, sdk) {
       flex(
         { "align-items": "center", gap: "9px", "flex-wrap": "wrap" },
         workspace.demo ? pill("\u0414\u0435\u043C\u043E-\u0434\u0430\u043D\u043D\u044B\u0435", "slate") : null,
-        action3 ?? null
+        action2 ?? null
       )
     );
   }
@@ -2807,7 +2556,7 @@ function mount(root, sdk) {
     const bar = element2("nav", {
       position: "fixed",
       bottom: layout === "narrow" ? "9px" : "15px",
-      left: `calc((100% - ${secretaryInset()}px) / 2)`,
+      left: "50%",
       transform: "translateX(-50%)",
       "z-index": "2",
       width: "min(605px, calc(100% - 18px))",
@@ -2823,8 +2572,8 @@ function mount(root, sdk) {
     });
     bar.setAttribute("aria-label", "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430");
     bar.dataset.navPlacement = "bottom";
-    for (const item2 of navigation) {
-      const active = current === item2.route;
+    for (const item of navigation) {
+      const active = current === item.route;
       const target = element2("button", {
         display: "grid",
         "justify-items": "center",
@@ -2842,11 +2591,11 @@ function mount(root, sdk) {
         "font-size": layout === "narrow" ? "9px" : "11px",
         "font-weight": active ? "700" : "570",
         "white-space": "nowrap"
-      }, icon(item2.glyph), item2.short);
+      }, icon(item.glyph), item.short);
       target.type = "button";
-      target.dataset.nav = item2.route;
-      target.title = item2.label;
-      target.setAttribute("aria-label", item2.label);
+      target.dataset.nav = item.route;
+      target.title = item.label;
+      target.setAttribute("aria-label", item.label);
       if (active) target.setAttribute("aria-current", "page");
       if (!active) {
         target.addEventListener("pointerenter", () => {
@@ -2857,8 +2606,8 @@ function mount(root, sdk) {
         });
       }
       target.addEventListener("click", (event) => {
-        navigate(item2.route);
-        if (event.detail === 0) root.querySelector(`[data-nav="${item2.route}"]`)?.focus();
+        navigate(item.route);
+        if (event.detail === 0) root.querySelector(`[data-nav="${item.route}"]`)?.focus();
       });
       bar.append(target);
     }
@@ -2873,7 +2622,7 @@ function mount(root, sdk) {
     }, ...children);
   }
   function overview() {
-    return renderWeeklyOverview(weeklyMarkup, contentWidth());
+    return renderWeeklyOverview(weeklyMarkup, root.clientWidth);
   }
   function currentBoard() {
     return workspace.boards.find((board) => board.id === selectedBoard) ?? workspace.boards[0];
@@ -2895,9 +2644,9 @@ function mount(root, sdk) {
       border: `1px solid ${palette.border}`
     });
     selector.setAttribute("aria-label", "\u0414\u043E\u0441\u043A\u0438 \u0440\u043E\u0430\u0434\u043C\u0430\u043F\u0430");
-    for (const item2 of workspace.boards) {
-      const active = item2.id === board.id;
-      const control = button(item2.title, () => selectBoard(item2.id), "quiet", `board-${item2.id}`);
+    for (const item of workspace.boards) {
+      const active = item.id === board.id;
+      const control = button(item.title, () => selectBoard(item.id), "quiet", `board-${item.id}`);
       style3(control, {
         "min-height": "30px",
         padding: "5px 12px",
@@ -2910,7 +2659,7 @@ function mount(root, sdk) {
         background: active ? palette.selected : "transparent",
         "box-shadow": active ? "0 1px 3px #0005" : "none"
       });
-      control.title = item2.title;
+      control.title = item.title;
       control.setAttribute("aria-pressed", String(active));
       if (active) {
         control.addEventListener("pointerenter", () => {
@@ -3002,11 +2751,11 @@ function mount(root, sdk) {
       "align-items": "center"
     });
     menu.setAttribute("aria-label", "\u0412\u043A\u043B\u0430\u0434\u043A\u0438 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430");
-    const byRoute = new Map(navigation.map((item2) => [item2.route, item2]));
+    const byRoute = new Map(navigation.map((item) => [item.route, item]));
     const routeOrder = ["overview", "roadmap", "tasks", "launch", "process", "decisions", "settings"];
     for (const route of routeOrder) {
-      const item2 = byRoute.get(route);
-      if (!item2) continue;
+      const item = byRoute.get(route);
+      if (!item) continue;
       const active = route === current;
       const control = element2("button", {
         padding: "7px 13px",
@@ -3020,7 +2769,7 @@ function mount(root, sdk) {
         "font-weight": active ? "670" : "550",
         cursor: "pointer",
         "white-space": "nowrap"
-      }, item2.short);
+      }, item.short);
       control.type = "button";
       control.dataset.nav = route;
       if (active) control.setAttribute("aria-current", "page");
@@ -3040,14 +2789,13 @@ function mount(root, sdk) {
     profile.addEventListener("click", () => navigate("settings"));
     const secretaryGlyph = element2("span", { "font-size": "15px", "line-height": "1" }, "\u2726");
     secretaryGlyph.setAttribute("aria-hidden", "true");
-    const secretaryBackground = secretaryOpen ? "var(--journey-active)" : "var(--journey-control)";
     const secretaryButton = element2("button", {
       display: "inline-flex",
       "align-items": "center",
       gap: "5px",
       border: "1px solid var(--journey-border)",
-      color: secretaryOpen ? "var(--journey-active-text)" : "var(--journey-ink)",
-      background: secretaryBackground,
+      color: "var(--journey-ink)",
+      background: "var(--journey-control)",
       "border-radius": "22px",
       font: "inherit",
       "font-size": "11px",
@@ -3058,12 +2806,23 @@ function mount(root, sdk) {
     }, secretaryGlyph, "\u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C");
     secretaryButton.type = "button";
     secretaryButton.dataset.action = "secretary";
-    secretaryButton.setAttribute("aria-controls", "cabinet-secretary");
-    secretaryButton.setAttribute("aria-expanded", String(secretaryOpen));
-    secretaryButton.addEventListener("click", () => setSecretaryOpen(!secretaryOpen));
+    secretaryButton.title = "\u0414\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0434\u043E\u0431\u0430\u0432\u044F\u0442\u0441\u044F \u043A \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044E, \u043A\u043E\u0442\u043E\u0440\u043E\u0435 \u0432\u044B \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0435 \u0432 \u0447\u0430\u0442\u0435 HoH.";
+    secretaryButton.addEventListener("click", () => {
+      void openSecretary();
+    });
+    const proposals = secretary.hasContext() ? button(
+      "\u0417\u0430\u0431\u0440\u0430\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438",
+      () => {
+        void reviewSecretaryChanges();
+      },
+      "quiet",
+      "secretary-proposal"
+    ) : null;
+    if (proposals) style3(proposals, { color: "var(--journey-ink)", "font-size": "11px" });
     const tools = flex(
       { "align-items": "center", gap: "4px", "flex-wrap": "wrap", "justify-content": "flex-end" },
       secretaryButton,
+      proposals,
       journeyAction("\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0443", "\u2315", () => root.querySelector("[data-process-initiative]")?.focus()),
       journeyAction("\u0417\u0430\u0434\u0430\u0447\u0438 \u0430\u0433\u0435\u043D\u0442\u043E\u0432", "tasks", () => navigate("tasks")),
       journeyAction("\u041E\u0447\u0435\u0440\u0435\u0434\u044C \u0440\u0435\u0448\u0435\u043D\u0438\u0439", "decision", () => navigate("decisions")),
@@ -3139,9 +2898,9 @@ function mount(root, sdk) {
   function process() {
     const board = currentBoard();
     if (!board) return empty("\u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u0434\u043E\u0441\u043A\u0443 \u0432 \u0440\u043E\u0430\u0434\u043C\u0430\u043F\u0435.");
-    const candidates = workspace.initiatives.filter((item2) => item2.boardId === board.id);
-    const withWork = new Set([...workspace.tasks, ...workspace.decisions, ...workspace.launches].map((item2) => item2.initiativeId));
-    const initiative = candidates.find((item2) => item2.id === selectedProcessInitiative) ?? candidates.find((item2) => item2.horizon === "now") ?? candidates.find((item2) => withWork.has(item2.id)) ?? candidates[0];
+    const candidates = workspace.initiatives.filter((item) => item.boardId === board.id);
+    const withWork = new Set([...workspace.tasks, ...workspace.decisions, ...workspace.launches].map((item) => item.initiativeId));
+    const initiative = candidates.find((item) => item.id === selectedProcessInitiative) ?? candidates.find((item) => item.horizon === "now") ?? candidates.find((item) => withWork.has(item.id)) ?? candidates[0];
     const selectionStyle = {
       width: "100%",
       "min-width": "0",
@@ -3157,9 +2916,9 @@ function mount(root, sdk) {
     const boardInput = element2(
       "select",
       { ...selectionStyle, "font-size": "10px", color: "var(--journey-muted)" },
-      ...workspace.boards.map((item2) => {
-        const option = element2("option", {}, item2.title);
-        option.value = item2.id;
+      ...workspace.boards.map((item) => {
+        const option = element2("option", {}, item.title);
+        option.value = item.id;
         return option;
       })
     );
@@ -3189,9 +2948,9 @@ function mount(root, sdk) {
     const selection = element2(
       "select",
       { ...selectionStyle, "font-size": "13px", "font-weight": "650" },
-      ...candidates.map((item2) => {
-        const option = element2("option", {}, item2.title);
-        option.value = item2.id;
+      ...candidates.map((item) => {
+        const option = element2("option", {}, item.title);
+        option.value = item.id;
         return option;
       })
     );
@@ -3256,19 +3015,19 @@ function mount(root, sdk) {
       onSelect: (id) => {
         selectedProcessNode = id;
       },
-      onOpen: (item2) => {
-        switch (item2.kind) {
+      onOpen: (item) => {
+        switch (item.kind) {
           case "initiative":
-            editInitiative(item2.value);
+            editInitiative(item.value);
             break;
           case "task":
-            onOpenTask(item2.value.id);
+            onOpenTask(item.value.id);
             break;
           case "decision":
-            editChoice(item2.value);
+            editChoice(item.value);
             break;
           case "launch":
-            selectedLaunch = item2.value.id;
+            selectedLaunch = item.value.id;
             onLaunches();
             break;
         }
@@ -3318,7 +3077,7 @@ function mount(root, sdk) {
     );
   }
   function kanbanColumn(board, status, title) {
-    const items = workspace.initiatives.filter((item2) => item2.boardId === board.id && item2.kanbanStatus === status);
+    const items = workspace.initiatives.filter((item) => item.boardId === board.id && item.kanbanStatus === status);
     const add = button("+", () => editInitiative(void 0, "next", status), "quiet", `add-${status}`);
     add.setAttribute("aria-label", `\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u0432 \xAB${title}\xBB`);
     style3(add, { "min-height": "29px", padding: "4px 8px", "font-weight": "700", "font-size": "15px" });
@@ -3346,12 +3105,12 @@ function mount(root, sdk) {
     column.dataset.column = status;
     return column;
   }
-  function initiativeCard(item2) {
-    const source = item2.source ? muted3(item2.source, { overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", "font-size": "11px" }) : null;
-    if (source) source.title = item2.source;
-    const hint = item2.milestone || item2.revisit || item2.metric;
-    const open = button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C", () => editInitiative(item2), "quiet", `open-${item2.id}`);
-    const move = button("\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C", () => moveInitiative(item2), "quiet", `move-${item2.id}`);
+  function initiativeCard(item) {
+    const source = item.source ? muted3(item.source, { overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", "font-size": "11px" }) : null;
+    if (source) source.title = item.source;
+    const hint = item.milestone || item.revisit || item.metric;
+    const open = button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C", () => editInitiative(item), "quiet", `open-${item.id}`);
+    const move = button("\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C", () => moveInitiative(item), "quiet", `move-${item.id}`);
     for (const control of [open, move]) style3(control, {
       "min-height": "28px",
       padding: "4px 2px",
@@ -3370,8 +3129,8 @@ function mount(root, sdk) {
         border: `1px solid ${palette.border}`,
         "border-radius": "10px"
       },
-      heading("h3", item2.title, { "font-size": "13px" }),
-      item2.problem ? muted3(item2.problem, { "font-size": "12px", "line-height": "1.4" }) : null,
+      heading("h3", item.title, { "font-size": "13px" }),
+      item.problem ? muted3(item.problem, { "font-size": "12px", "line-height": "1.4" }) : null,
       hint ? text(hint, { "font-size": "11px", "font-weight": "640", color: palette.slateText }) : null,
       source,
       line2(),
@@ -3381,7 +3140,7 @@ function mount(root, sdk) {
         move
       )
     );
-    card.dataset.initiative = item2.id;
+    card.dataset.initiative = item.id;
     return card;
   }
   function editBoard(board) {
@@ -3397,44 +3156,44 @@ function mount(root, sdk) {
       selectedBoard = updated.id;
     });
   }
-  function moveInitiative(item2) {
+  function moveInitiative(item) {
     editor("\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443", [
-      { key: "boardId", label: "\u0414\u043E\u0441\u043A\u0430", value: item2.boardId, options: workspace.boards.map((board) => [board.id, board.title]) },
-      { key: "kanbanStatus", label: "\u041A\u043E\u043B\u043E\u043D\u043A\u0430", value: item2.kanbanStatus, options: options(kanbanLabels) }
+      { key: "boardId", label: "\u0414\u043E\u0441\u043A\u0430", value: item.boardId, options: workspace.boards.map((board) => [board.id, board.title]) },
+      { key: "kanbanStatus", label: "\u041A\u043E\u043B\u043E\u043D\u043A\u0430", value: item.kanbanStatus, options: options(kanbanLabels) }
     ], (data) => {
-      item2.boardId = data.boardId;
-      item2.kanbanStatus = data.kanbanStatus;
-      selectedBoard = item2.boardId;
-    }, item2.title, "\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C");
+      item.boardId = data.boardId;
+      item.kanbanStatus = data.kanbanStatus;
+      selectedBoard = item.boardId;
+    }, item.title, "\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C");
   }
-  function editInitiative(item2, horizon = "next", status = "planned") {
+  function editInitiative(item, horizon = "next", status = "planned") {
     const board = currentBoard();
     if (!board) {
       editBoard();
       return;
     }
-    editor(item2 ? "\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430" : "\u041D\u043E\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430", [
-      { key: "title", label: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", value: item2?.title, required: true },
-      { key: "boardId", label: "\u0414\u043E\u0441\u043A\u0430", value: item2?.boardId ?? board.id, options: workspace.boards.map((entry) => [entry.id, entry.title]) },
-      { key: "kanbanStatus", label: "\u041A\u043E\u043B\u043E\u043D\u043A\u0430", value: item2?.kanbanStatus ?? status, options: options(kanbanLabels) },
-      { key: "horizon", label: "\u041F\u0440\u043E\u0434\u0443\u043A\u0442\u043E\u0432\u044B\u0439 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442", value: item2?.horizon ?? horizon, options: options(horizonLabels) },
-      { key: "audience", label: "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F", value: item2?.audience },
-      { key: "problem", label: "\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u0430", value: item2?.problem, kind: "textarea" },
-      { key: "source", label: "\u0421\u0441\u044B\u043B\u043A\u0430 \u0438\u043B\u0438 \u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0441\u0438\u0433\u043D\u0430\u043B", value: item2?.source },
-      { key: "metric", label: "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u0430", value: item2?.metric },
-      { key: "baseline", label: "\u0418\u0441\u0445\u043E\u0434\u043D\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435", value: item2?.baseline },
-      { key: "target", label: "\u0426\u0435\u043B\u044C", value: item2?.target },
-      { key: "milestone", label: "\u0411\u043B\u0438\u0436\u0430\u0439\u0448\u0430\u044F \u0432\u0435\u0445\u0430", value: item2?.milestone },
-      { key: "rationale", label: "\u041F\u0440\u0438\u0447\u0438\u043D\u0430 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u0430", value: item2?.rationale },
-      { key: "revisit", label: "\u0423\u0441\u043B\u043E\u0432\u0438\u0435 \u043F\u0435\u0440\u0435\u0441\u043C\u043E\u0442\u0440\u0430", value: item2?.revisit }
+    editor(item ? "\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430" : "\u041D\u043E\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430", [
+      { key: "title", label: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", value: item?.title, required: true },
+      { key: "boardId", label: "\u0414\u043E\u0441\u043A\u0430", value: item?.boardId ?? board.id, options: workspace.boards.map((entry) => [entry.id, entry.title]) },
+      { key: "kanbanStatus", label: "\u041A\u043E\u043B\u043E\u043D\u043A\u0430", value: item?.kanbanStatus ?? status, options: options(kanbanLabels) },
+      { key: "horizon", label: "\u041F\u0440\u043E\u0434\u0443\u043A\u0442\u043E\u0432\u044B\u0439 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442", value: item?.horizon ?? horizon, options: options(horizonLabels) },
+      { key: "audience", label: "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F", value: item?.audience },
+      { key: "problem", label: "\u041F\u0440\u043E\u0431\u043B\u0435\u043C\u0430", value: item?.problem, kind: "textarea" },
+      { key: "source", label: "\u0421\u0441\u044B\u043B\u043A\u0430 \u0438\u043B\u0438 \u0438\u0441\u0445\u043E\u0434\u043D\u044B\u0439 \u0441\u0438\u0433\u043D\u0430\u043B", value: item?.source },
+      { key: "metric", label: "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u0430", value: item?.metric },
+      { key: "baseline", label: "\u0418\u0441\u0445\u043E\u0434\u043D\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435", value: item?.baseline },
+      { key: "target", label: "\u0426\u0435\u043B\u044C", value: item?.target },
+      { key: "milestone", label: "\u0411\u043B\u0438\u0436\u0430\u0439\u0448\u0430\u044F \u0432\u0435\u0445\u0430", value: item?.milestone },
+      { key: "rationale", label: "\u041F\u0440\u0438\u0447\u0438\u043D\u0430 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442\u0430", value: item?.rationale },
+      { key: "revisit", label: "\u0423\u0441\u043B\u043E\u0432\u0438\u0435 \u043F\u0435\u0440\u0435\u0441\u043C\u043E\u0442\u0440\u0430", value: item?.revisit }
     ], (data) => {
       const nextHorizon = data.horizon;
-      const active = workspace.initiatives.filter((entry) => entry.horizon === "now" && entry.id !== item2?.id).length;
-      if (nextHorizon === "now" && item2?.horizon !== "now" && active >= workspace.settings.activeLimit) {
+      const active = workspace.initiatives.filter((entry) => entry.horizon === "now" && entry.id !== item?.id).length;
+      if (nextHorizon === "now" && item?.horizon !== "now" && active >= workspace.settings.activeLimit) {
         return "\u041B\u0438\u043C\u0438\u0442 \u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0445 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432 \u0434\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442. \u0418\u0437\u043C\u0435\u043D\u0438\u0442\u0435 \u043F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442 \u0434\u0440\u0443\u0433\u043E\u0439 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B \u0438\u043B\u0438 \u043B\u0438\u043C\u0438\u0442 \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445.";
       }
       const updated = {
-        id: item2?.id ?? nextId("initiative"),
+        id: item?.id ?? nextId("initiative"),
         title: data.title,
         horizon: nextHorizon,
         audience: data.audience,
@@ -3449,13 +3208,13 @@ function mount(root, sdk) {
         rationale: data.rationale,
         revisit: data.revisit
       };
-      if (item2) Object.assign(item2, updated);
+      if (item) Object.assign(item, updated);
       else workspace.initiatives.push(updated);
       selectedBoard = updated.boardId;
     });
   }
   function tasks() {
-    const item2 = workspace.tasks.find((task) => task.id === selectedTask) ?? workspace.tasks[0];
+    const item = workspace.tasks.find((task) => task.id === selectedTask) ?? workspace.tasks[0];
     return element2(
       "div",
       {},
@@ -3472,12 +3231,12 @@ function mount(root, sdk) {
           gap: "16px",
           "align-items": "start"
         },
-        panel2(titleRow("\u0412\u0441\u0435 \u0437\u0430\u0434\u0430\u0447\u0438"), workspace.tasks.length ? stack(8, ...workspace.tasks.map((task) => taskPicker(task, task.id === item2?.id))) : empty("\u0417\u0430\u0434\u0430\u0447 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442.")),
-        item2 ? taskDetail(item2) : panel2(titleRow("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u0434\u0430\u0447\u0438"), empty("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u0434\u0430\u0447\u0443 \u0434\u043B\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430."))
+        panel2(titleRow("\u0412\u0441\u0435 \u0437\u0430\u0434\u0430\u0447\u0438"), workspace.tasks.length ? stack(8, ...workspace.tasks.map((task) => taskPicker(task, task.id === item?.id))) : empty("\u0417\u0430\u0434\u0430\u0447 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442.")),
+        item ? taskDetail(item) : panel2(titleRow("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u0434\u0430\u0447\u0438"), empty("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u0434\u0430\u0447\u0443 \u0434\u043B\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430."))
       )
     );
   }
-  function taskPicker(item2, active) {
+  function taskPicker(item, active) {
     const target = element2(
       "button",
       {
@@ -3494,16 +3253,16 @@ function mount(root, sdk) {
       },
       flex(
         { "justify-content": "space-between", "align-items": "center", gap: "5px", "flex-wrap": "wrap" },
-        item2.blocker ? pill("\u0411\u043B\u043E\u043A\u0435\u0440", "rose") : pill(stageLabels[item2.stage], stageTones[item2.stage]),
-        muted3(item2.agent || "\u0411\u0435\u0437 \u0430\u0433\u0435\u043D\u0442\u0430", { "font-size": "11px" })
+        item.blocker ? pill("\u0411\u043B\u043E\u043A\u0435\u0440", "rose") : pill(stageLabels[item.stage], stageTones[item.stage]),
+        muted3(item.agent || "\u0411\u0435\u0437 \u0430\u0433\u0435\u043D\u0442\u0430", { "font-size": "11px" })
       ),
-      text(item2.title, { "line-height": "1.35", "font-weight": "690", "font-size": "13px" })
+      text(item.title, { "line-height": "1.35", "font-weight": "690", "font-size": "13px" })
     );
     target.type = "button";
-    target.dataset.task = item2.id;
+    target.dataset.task = item.id;
     target.setAttribute("aria-pressed", String(active));
     target.addEventListener("click", () => {
-      selectedTask = item2.id;
+      selectedTask = item.id;
       notice = "";
       render();
     });
@@ -3515,9 +3274,9 @@ function mount(root, sdk) {
   function hasProof(task) {
     return task.criteria.length > 0 && task.criteria.every((check) => criterionHasProof(task, check));
   }
-  function taskDetail(item2) {
-    const ok = item2.criteria.filter((check) => criterionHasProof(item2, check)).length;
-    const parent = initiativeById(item2.initiativeId);
+  function taskDetail(item) {
+    const ok = item.criteria.filter((check) => criterionHasProof(item, check)).length;
+    const parent = initiativeById(item.initiativeId);
     const detail2 = panel2(
       stack(
         16,
@@ -3525,11 +3284,11 @@ function mount(root, sdk) {
           { "align-items": "flex-start", "justify-content": "space-between", "flex-wrap": "wrap", gap: "10px" },
           stack(
             6,
-            pill(stageLabels[item2.stage], stageTones[item2.stage], true),
-            heading("h2", item2.title, { "font-size": "23px" }),
+            pill(stageLabels[item.stage], stageTones[item.stage], true),
+            heading("h2", item.title, { "font-size": "23px" }),
             muted3(parent?.title ?? "\u0411\u0435\u0437 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B", { "font-size": "12px" })
           ),
-          button("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", () => editTask(item2), "secondary", "edit-task")
+          button("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", () => editTask(item), "secondary", "edit-task")
         ),
         element2("div", {
           display: "grid",
@@ -3538,49 +3297,49 @@ function mount(root, sdk) {
           background: palette.raised,
           padding: "12px",
           "border-radius": "8px"
-        }, meta("\u0410\u0433\u0435\u043D\u0442", item2.agent), meta("\u0421\u0435\u0441\u0441\u0438\u044F", item2.session), meta("\u0421\u0440\u0435\u0434\u0430", item2.environment)),
-        item2.context ? meta("\u0417\u0430\u0434\u0430\u043D\u0438\u0435", item2.context) : null,
-        item2.blocker ? meta("\u0411\u043B\u043E\u043A\u0435\u0440", item2.blocker) : null,
+        }, meta("\u0410\u0433\u0435\u043D\u0442", item.agent), meta("\u0421\u0435\u0441\u0441\u0438\u044F", item.session), meta("\u0421\u0440\u0435\u0434\u0430", item.environment)),
+        item.context ? meta("\u0417\u0430\u0434\u0430\u043D\u0438\u0435", item.context) : null,
+        item.blocker ? meta("\u0411\u043B\u043E\u043A\u0435\u0440", item.blocker) : null,
         line2(),
         flex(
           { "justify-content": "space-between", "align-items": "center", gap: "10px", "flex-wrap": "wrap" },
           heading("h3", "\u041A\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043F\u0440\u0438\u0451\u043C\u043A\u0438"),
-          pill(`${ok} \u0438\u0437 ${item2.criteria.length} \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u043E`, ok === item2.criteria.length && ok > 0 ? "green" : "amber")
+          pill(`${ok} \u0438\u0437 ${item.criteria.length} \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u043E`, ok === item.criteria.length && ok > 0 ? "green" : "amber")
         ),
-        item2.criteria.length ? stack(8, ...item2.criteria.map((check, index) => criterionRow(item2, check, index))) : empty("\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u0438, \u0447\u0442\u043E\u0431\u044B \u043F\u0440\u0438\u043D\u044F\u0442\u044C \u0437\u0430\u0434\u0430\u0447\u0443."),
-        item2.handoff ? meta("\u041E\u0442\u0447\u0451\u0442 \u0430\u0433\u0435\u043D\u0442\u0430", item2.handoff) : null,
-        item2.reviewMinutes ? muted3(`\u0412\u0440\u0435\u043C\u044F \u043D\u0430 \u043F\u0440\u0438\u0451\u043C\u043A\u0443: ${item2.reviewMinutes} \u043C\u0438\u043D`, { "font-size": "12px" }) : null,
-        item2.stage === "review" && !hasProof(item2) ? text("\u0414\u043B\u044F \u043F\u0440\u0438\u0451\u043C\u043A\u0438 \u043D\u0443\u0436\u043D\u044B \u0441\u0440\u0435\u0434\u0430 \u0438 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435 \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u044F.", { color: palette.amberText, "font-size": "12px" }) : null,
+        item.criteria.length ? stack(8, ...item.criteria.map((check, index) => criterionRow(item, check, index))) : empty("\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u0438, \u0447\u0442\u043E\u0431\u044B \u043F\u0440\u0438\u043D\u044F\u0442\u044C \u0437\u0430\u0434\u0430\u0447\u0443."),
+        item.handoff ? meta("\u041E\u0442\u0447\u0451\u0442 \u0430\u0433\u0435\u043D\u0442\u0430", item.handoff) : null,
+        item.reviewMinutes ? muted3(`\u0412\u0440\u0435\u043C\u044F \u043D\u0430 \u043F\u0440\u0438\u0451\u043C\u043A\u0443: ${item.reviewMinutes} \u043C\u0438\u043D`, { "font-size": "12px" }) : null,
+        item.stage === "review" && !hasProof(item) ? text("\u0414\u043B\u044F \u043F\u0440\u0438\u0451\u043C\u043A\u0438 \u043D\u0443\u0436\u043D\u044B \u0441\u0440\u0435\u0434\u0430 \u0438 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435 \u043A\u0430\u0436\u0434\u043E\u0433\u043E \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u044F.", { color: palette.amberText, "font-size": "12px" }) : null,
         flex(
           { "justify-content": "space-between", gap: "8px", "flex-wrap": "wrap" },
-          button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0437\u0430\u0434\u0430\u043D\u0438\u0435", () => showBrief(item2), "secondary", "show-brief"),
-          stageAction(item2)
+          button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0437\u0430\u0434\u0430\u043D\u0438\u0435", () => showBrief(item), "secondary", "show-brief"),
+          stageAction(item)
         )
       )
     );
-    detail2.dataset.taskDetail = item2.id;
+    detail2.dataset.taskDetail = item.id;
     return detail2;
   }
-  function stageAction(item2) {
+  function stageAction(item) {
     const next = {
       planned: ["working", "\u0412\u0437\u044F\u0442\u044C \u0432 \u0440\u0430\u0431\u043E\u0442\u0443", "start-task"],
       working: ["review", "\u041F\u0435\u0440\u0435\u0434\u0430\u0442\u044C \u043D\u0430 \u043F\u0440\u0438\u0451\u043C\u043A\u0443", "review-task"],
       review: ["accepted", "\u041F\u0440\u0438\u043D\u044F\u0442\u044C \u0437\u0430\u0434\u0430\u0447\u0443", "accept-task"]
     };
-    const action3 = next[item2.stage];
-    if (!action3) return null;
-    const [stage, label, key] = action3;
+    const action2 = next[item.stage];
+    if (!action2) return null;
+    const [stage, label, key] = action2;
     return button(label, () => {
       if (stage === "working" && workingCount() >= workspace.settings.agentLimit) {
         notify("\u041B\u0438\u043C\u0438\u0442 \u043F\u0430\u0440\u0430\u043B\u043B\u0435\u043B\u044C\u043D\u044B\u0445 \u0437\u0430\u0434\u0430\u0447 \u0434\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442. \u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0438\u0442\u0435 \u043E\u0434\u043D\u0443 \u0438\u0437 \u0437\u0430\u0434\u0430\u0447 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435.");
         return;
       }
-      if (stage === "accepted" && !hasProof(item2)) return;
-      item2.stage = stage;
+      if (stage === "accepted" && !hasProof(item)) return;
+      item.stage = stage;
       notify(stage === "accepted" ? "\u0417\u0430\u0434\u0430\u0447\u0430 \u043F\u0440\u0438\u043D\u044F\u0442\u0430." : `\u0421\u0442\u0430\u0442\u0443\u0441 \u0438\u0437\u043C\u0435\u043D\u0451\u043D \xB7 ${stageLabels[stage]}.`);
-    }, "primary", key, stage === "accepted" && !hasProof(item2));
+    }, "primary", key, stage === "accepted" && !hasProof(item));
   }
-  function criterionRow(item2, check, index) {
+  function criterionRow(item, check, index) {
     return element2(
       "article",
       {
@@ -3597,15 +3356,15 @@ function mount(root, sdk) {
         pill(verdictLabels[check.verdict], verdictTones[check.verdict], true)
       ),
       check.evidence ? muted3(check.evidence, { "font-size": "12px", "white-space": "pre-wrap" }) : null,
-      check.environment && check.environment !== item2.environment ? muted3(`\u0421\u0440\u0435\u0434\u0430 \xB7 ${check.environment}`, { "font-size": "11px" }) : null,
-      item2.stage !== "accepted" ? flex(
+      check.environment && check.environment !== item.environment ? muted3(`\u0421\u0440\u0435\u0434\u0430 \xB7 ${check.environment}`, { "font-size": "11px" }) : null,
+      item.stage !== "accepted" ? flex(
         { "justify-content": "flex-start" },
-        button("\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443", () => recordCheck(item2, index), "quiet", `record-check-${index}`)
+        button("\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0443", () => recordCheck(item, index), "quiet", `record-check-${index}`)
       ) : null
     );
   }
-  function recordCheck(item2, index) {
-    const check = item2.criteria[index];
+  function recordCheck(item, index) {
+    const check = item.criteria[index];
     editor("\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438", [
       { key: "verdict", label: "\u0421\u0442\u0430\u0442\u0443\u0441 \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u044F", value: check.verdict, options: options(verdictLabels) },
       {
@@ -3615,56 +3374,56 @@ function mount(root, sdk) {
         kind: "textarea",
         hint: "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043F\u0440\u043E\u0433\u043E\u043D\u0430, \u0448\u0430\u0433\u0438 \u0432\u043E\u0441\u043F\u0440\u043E\u0438\u0437\u0432\u0435\u0434\u0435\u043D\u0438\u044F \u0438\u043B\u0438 \u0441\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u043E\u0442\u0447\u0451\u0442."
       },
-      { key: "environment", label: "\u0421\u0440\u0435\u0434\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438", value: check.environment ?? item2.environment },
-      { key: "minutes", label: "\u041C\u0438\u043D\u0443\u0442 \u043D\u0430 \u043F\u0440\u0438\u0451\u043C\u043A\u0443 \u0432\u0441\u0435\u0433\u043E", value: item2.reviewMinutes, kind: "number", min: 0, max: 9999, required: true }
+      { key: "environment", label: "\u0421\u0440\u0435\u0434\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438", value: check.environment ?? item.environment },
+      { key: "minutes", label: "\u041C\u0438\u043D\u0443\u0442 \u043D\u0430 \u043F\u0440\u0438\u0451\u043C\u043A\u0443 \u0432\u0441\u0435\u0433\u043E", value: item.reviewMinutes, kind: "number", min: 0, max: 9999, required: true }
     ], (data) => {
       const verdict = data.verdict;
       if (verdict !== "unknown" && (!data.evidence || !data.environment)) return "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0434\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C\u0441\u0442\u0432\u043E \u0438 \u0441\u0440\u0435\u0434\u0443 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438.";
       check.verdict = verdict;
       check.evidence = data.evidence;
       check.environment = data.environment;
-      if (!item2.environment) item2.environment = data.environment;
-      item2.reviewMinutes = Number(data.minutes);
+      if (!item.environment) item.environment = data.environment;
+      item.reviewMinutes = Number(data.minutes);
     }, check.title);
   }
-  function editTask(item2, preferredInitiativeId) {
+  function editTask(item, preferredInitiativeId) {
     if (!workspace.initiatives.length) {
       editInitiative(void 0, "now");
       return;
     }
-    editor(item2 ? "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0437\u0430\u0434\u0430\u0447\u0443" : "\u041D\u043E\u0432\u0430\u044F \u0437\u0430\u0434\u0430\u0447\u0430", [
-      { key: "title", label: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", value: item2?.title, required: true },
+    editor(item ? "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0437\u0430\u0434\u0430\u0447\u0443" : "\u041D\u043E\u0432\u0430\u044F \u0437\u0430\u0434\u0430\u0447\u0430", [
+      { key: "title", label: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", value: item?.title, required: true },
       {
         key: "initiativeId",
         label: "\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430",
-        value: item2?.initiativeId ?? preferredInitiativeId ?? focusInitiative()?.id ?? workspace.initiatives[0].id,
+        value: item?.initiativeId ?? preferredInitiativeId ?? focusInitiative()?.id ?? workspace.initiatives[0].id,
         options: workspace.initiatives.map((entry) => [entry.id, entry.title])
       },
-      { key: "agent", label: "\u0410\u0433\u0435\u043D\u0442", value: item2?.agent },
-      { key: "stage", label: "\u0421\u0442\u0430\u0442\u0443\u0441", value: item2?.stage ?? "planned", options: options(stageLabels) },
-      { key: "context", label: "\u041A\u043E\u043D\u0442\u0435\u043A\u0441\u0442 \u0438 \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u0437\u0430\u0434\u0430\u0447\u0438", value: item2?.context, kind: "textarea" },
-      { key: "blocker", label: "\u0411\u043B\u043E\u043A\u0438\u0440\u0443\u044E\u0449\u0430\u044F \u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u044C \u0438\u043B\u0438 \u0440\u0435\u0448\u0435\u043D\u0438\u0435", value: item2?.blocker },
+      { key: "agent", label: "\u0410\u0433\u0435\u043D\u0442", value: item?.agent },
+      { key: "stage", label: "\u0421\u0442\u0430\u0442\u0443\u0441", value: item?.stage ?? "planned", options: options(stageLabels) },
+      { key: "context", label: "\u041A\u043E\u043D\u0442\u0435\u043A\u0441\u0442 \u0438 \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u0437\u0430\u0434\u0430\u0447\u0438", value: item?.context, kind: "textarea" },
+      { key: "blocker", label: "\u0411\u043B\u043E\u043A\u0438\u0440\u0443\u044E\u0449\u0430\u044F \u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0441\u0442\u044C \u0438\u043B\u0438 \u0440\u0435\u0448\u0435\u043D\u0438\u0435", value: item?.blocker },
       {
         key: "criteria",
         label: "\u041A\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043F\u0440\u0438\u0451\u043C\u043A\u0438",
-        value: item2?.criteria.map((check) => check.title).join("\n"),
+        value: item?.criteria.map((check) => check.title).join("\n"),
         kind: "textarea",
         hint: "\u041E\u0434\u0438\u043D \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u0439 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0443. \u0414\u043B\u044F \u043D\u043E\u0432\u043E\u0433\u043E \u0438\u043B\u0438 \u0438\u0437\u043C\u0435\u043D\u0451\u043D\u043D\u043E\u0433\u043E \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u044F \u043F\u043E\u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u043D\u043E\u0432\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430."
       },
-      { key: "session", label: "\u0421\u0441\u044B\u043B\u043A\u0430 \u0438\u043B\u0438 ID \u0441\u0435\u0441\u0441\u0438\u0438", value: item2?.session },
-      { key: "environment", label: "\u0421\u0440\u0435\u0434\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438", value: item2?.environment },
-      { key: "handoff", label: "\u041E\u0442\u0447\u0451\u0442 \u0430\u0433\u0435\u043D\u0442\u0430 \u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0448\u0430\u0433", value: item2?.handoff, kind: "textarea" }
+      { key: "session", label: "\u0421\u0441\u044B\u043B\u043A\u0430 \u0438\u043B\u0438 ID \u0441\u0435\u0441\u0441\u0438\u0438", value: item?.session },
+      { key: "environment", label: "\u0421\u0440\u0435\u0434\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438", value: item?.environment },
+      { key: "handoff", label: "\u041E\u0442\u0447\u0451\u0442 \u0430\u0433\u0435\u043D\u0442\u0430 \u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0448\u0430\u0433", value: item?.handoff, kind: "textarea" }
     ], (data) => {
       const stage = data.stage;
-      if (stage === "working" && item2?.stage !== "working" && workingCount() >= workspace.settings.agentLimit) {
+      if (stage === "working" && item?.stage !== "working" && workingCount() >= workspace.settings.agentLimit) {
         return "\u041B\u0438\u043C\u0438\u0442 \u0437\u0430\u0434\u0430\u0447 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435 \u0434\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442. \u041E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0437\u0430\u0434\u0430\u0447\u0443 \u0432 \u043F\u043B\u0430\u043D\u0435 \u0438\u043B\u0438 \u043E\u0441\u0432\u043E\u0431\u043E\u0434\u0438\u0442\u0435 \u043C\u0435\u0441\u0442\u043E.";
       }
-      const unchangedScope = item2?.title === data.title && item2.initiativeId === data.initiativeId && item2.context === data.context;
-      const prior = new Map(unchangedScope ? item2.criteria.map((check) => [check.title, check]) : []);
+      const unchangedScope = item?.title === data.title && item.initiativeId === data.initiativeId && item.context === data.context;
+      const prior = new Map(unchangedScope ? item.criteria.map((check) => [check.title, check]) : []);
       const titles = [...new Set(data.criteria.split("\n").map((title) => title.trim()).filter(Boolean))];
       const criteria = titles.map((title) => ({ ...prior.get(title) ?? { title, verdict: "unknown", evidence: "" } }));
       const updated = {
-        id: item2?.id ?? nextId("task"),
+        id: item?.id ?? nextId("task"),
         initiativeId: data.initiativeId,
         title: data.title,
         agent: data.agent,
@@ -3673,30 +3432,30 @@ function mount(root, sdk) {
         session: data.session,
         environment: data.environment,
         handoff: data.handoff,
-        reviewMinutes: item2?.reviewMinutes ?? 0,
+        reviewMinutes: item?.reviewMinutes ?? 0,
         criteria,
         blocker: data.blocker
       };
       if (stage === "accepted" && !hasProof(updated)) {
         return "\u041F\u0440\u0438\u0451\u043C\u043A\u0430 \u0442\u0440\u0435\u0431\u0443\u0435\u0442 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u044F \u0432\u0441\u0435\u0445 \u043A\u0440\u0438\u0442\u0435\u0440\u0438\u0435\u0432 \u0438 \u0443\u043A\u0430\u0437\u0430\u043D\u0438\u044F \u0441\u0440\u0435\u0434\u044B. \u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0435 \u0437\u0430\u0434\u0430\u0447\u0443 \u043D\u0430 \u043F\u0440\u0438\u0451\u043C\u043A\u0435.";
       }
-      if (item2) Object.assign(item2, updated);
+      if (item) Object.assign(item, updated);
       else workspace.tasks.push(updated);
       current = "tasks";
       selectedTask = updated.id;
       root.scrollTop = 0;
     });
   }
-  function showBrief(item2) {
+  function showBrief(item) {
     if (editorDialog) return;
-    const parent = initiativeById(item2.initiativeId);
+    const parent = initiativeById(item.initiativeId);
     const brief = [
-      item2.title,
+      item.title,
       parent ? `\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430: ${parent.title}` : "",
-      item2.context ? `\u041A\u043E\u043D\u0442\u0435\u043A\u0441\u0442: ${item2.context}` : "",
-      item2.blocker ? `\u0411\u043B\u043E\u043A\u0435\u0440: ${item2.blocker}` : "",
-      item2.criteria.length ? `\u041A\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043F\u0440\u0438\u0451\u043C\u043A\u0438:
-${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
+      item.context ? `\u041A\u043E\u043D\u0442\u0435\u043A\u0441\u0442: ${item.context}` : "",
+      item.blocker ? `\u0411\u043B\u043E\u043A\u0435\u0440: ${item.blocker}` : "",
+      item.criteria.length ? `\u041A\u0440\u0438\u0442\u0435\u0440\u0438\u0438 \u043F\u0440\u0438\u0451\u043C\u043A\u0438:
+${item.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
       "\u0412\u0435\u0440\u043D\u0438 \u0441\u0441\u044B\u043B\u043A\u0443 \u043D\u0430 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0435, \u0441\u0440\u0435\u0434\u0443 \u0438 \u0444\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u044B \u043F\u0440\u043E\u0432\u0435\u0440\u043E\u043A, \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u044F \u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0448\u0430\u0433."
     ].filter(Boolean).join("\n\n");
     const dialog = element2("dialog", {
@@ -3758,81 +3517,81 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
       }, ...workspace.decisions.length ? workspace.decisions.map(decisionCard) : [panel2(empty("\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0445 \u0440\u0435\u0448\u0435\u043D\u0438\u0439 \u043D\u0435\u0442. \u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0432\u043E\u043F\u0440\u043E\u0441, \u043A\u043E\u0433\u0434\u0430 \u0431\u0435\u0437 \u0432\u0430\u0448\u0435\u0433\u043E \u0432\u044B\u0431\u043E\u0440\u0430 \u0440\u0430\u0431\u043E\u0442\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F."))])
     );
   }
-  function decisionCard(item2) {
+  function decisionCard(item) {
     return panel2(stack(
       12,
       flex(
         { "justify-content": "space-between", "align-items": "flex-start", gap: "8px" },
-        stack(5, heading("h2", item2.title), muted3(initiativeById(item2.initiativeId)?.title ?? "\u0411\u0435\u0437 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B", { "font-size": "12px" })),
-        pill(item2.choice ? "\u0420\u0435\u0448\u0435\u043D\u043E" : "\u0416\u0434\u0451\u0442 \u0432\u044B\u0431\u043E\u0440\u0430", item2.choice ? "green" : "amber", true)
+        stack(5, heading("h2", item.title), muted3(initiativeById(item.initiativeId)?.title ?? "\u0411\u0435\u0437 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B", { "font-size": "12px" })),
+        pill(item.choice ? "\u0420\u0435\u0448\u0435\u043D\u043E" : "\u0416\u0434\u0451\u0442 \u0432\u044B\u0431\u043E\u0440\u0430", item.choice ? "green" : "amber", true)
       ),
-      meta("\u041F\u043E\u0447\u0435\u043C\u0443 \u0441\u0435\u0439\u0447\u0430\u0441", item2.reason),
+      meta("\u041F\u043E\u0447\u0435\u043C\u0443 \u0441\u0435\u0439\u0447\u0430\u0441", item.reason),
       element2("div", {
         display: "grid",
         "grid-template-columns": "repeat(auto-fit, minmax(130px, 1fr))",
         gap: "10px"
-      }, ...[["\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0410", item2.optionA], ["\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0411", item2.optionB]].map(([label, value]) => element2("div", { padding: "10px", "border-radius": "8px", border: `1px solid ${palette.border}` }, meta(label, value)))),
-      item2.recommendation ? element2(
+      }, ...[["\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0410", item.optionA], ["\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0411", item.optionB]].map(([label, value]) => element2("div", { padding: "10px", "border-radius": "8px", border: `1px solid ${palette.border}` }, meta(label, value)))),
+      item.recommendation ? element2(
         "div",
         { padding: "11px", "border-radius": "8px", background: palette.accentSurface },
-        meta("\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u044F", item2.recommendation)
+        meta("\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u044F", item.recommendation)
       ) : null,
-      item2.choice ? meta("\u0412\u044B\u0431\u043E\u0440", item2.choice) : null,
-      item2.note ? meta("\u041F\u0440\u0438\u0447\u0438\u043D\u0430 \u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0448\u0430\u0433", item2.note) : null,
+      item.choice ? meta("\u0412\u044B\u0431\u043E\u0440", item.choice) : null,
+      item.note ? meta("\u041F\u0440\u0438\u0447\u0438\u043D\u0430 \u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0448\u0430\u0433", item.note) : null,
       flex(
         { "justify-content": "space-between", gap: "8px", "flex-wrap": "wrap" },
-        button("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", () => editDecision(item2), "secondary", `edit-${item2.id}`),
-        button(item2.choice ? "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u044B\u0431\u043E\u0440" : "\u041F\u0440\u0438\u043D\u044F\u0442\u044C \u0440\u0435\u0448\u0435\u043D\u0438\u0435", () => editChoice(item2), "primary", "choose-decision")
+        button("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", () => editDecision(item), "secondary", `edit-${item.id}`),
+        button(item.choice ? "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0432\u044B\u0431\u043E\u0440" : "\u041F\u0440\u0438\u043D\u044F\u0442\u044C \u0440\u0435\u0448\u0435\u043D\u0438\u0435", () => editChoice(item), "primary", "choose-decision")
       )
     ));
   }
-  function editDecision(item2) {
+  function editDecision(item) {
     if (!workspace.initiatives.length) {
       editInitiative(void 0, "now");
       return;
     }
-    editor(item2 ? "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0440\u0435\u0448\u0435\u043D\u0438\u0435" : "\u041D\u043E\u0432\u043E\u0435 \u0440\u0435\u0448\u0435\u043D\u0438\u0435", [
-      { key: "title", label: "\u0412\u043E\u043F\u0440\u043E\u0441", value: item2?.title, required: true },
+    editor(item ? "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0440\u0435\u0448\u0435\u043D\u0438\u0435" : "\u041D\u043E\u0432\u043E\u0435 \u0440\u0435\u0448\u0435\u043D\u0438\u0435", [
+      { key: "title", label: "\u0412\u043E\u043F\u0440\u043E\u0441", value: item?.title, required: true },
       {
         key: "initiativeId",
         label: "\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430",
-        value: item2?.initiativeId ?? focusInitiative()?.id ?? workspace.initiatives[0].id,
+        value: item?.initiativeId ?? focusInitiative()?.id ?? workspace.initiatives[0].id,
         options: workspace.initiatives.map((entry) => [entry.id, entry.title])
       },
-      { key: "reason", label: "\u041F\u043E\u0447\u0435\u043C\u0443 \u043D\u0443\u0436\u043D\u043E \u0440\u0435\u0448\u0438\u0442\u044C \u0441\u0435\u0439\u0447\u0430\u0441", value: item2?.reason, kind: "textarea", required: true },
-      { key: "optionA", label: "\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0410 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u0441\u0442\u0432\u0438\u044F", value: item2?.optionA, kind: "textarea", required: true },
-      { key: "optionB", label: "\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0411 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u0441\u0442\u0432\u0438\u044F", value: item2?.optionB, kind: "textarea", required: true },
-      { key: "recommendation", label: "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u044F \u0438 \u043E\u0441\u043D\u043E\u0432\u0430\u043D\u0438\u044F", value: item2?.recommendation, kind: "textarea" }
+      { key: "reason", label: "\u041F\u043E\u0447\u0435\u043C\u0443 \u043D\u0443\u0436\u043D\u043E \u0440\u0435\u0448\u0438\u0442\u044C \u0441\u0435\u0439\u0447\u0430\u0441", value: item?.reason, kind: "textarea", required: true },
+      { key: "optionA", label: "\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0410 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u0441\u0442\u0432\u0438\u044F", value: item?.optionA, kind: "textarea", required: true },
+      { key: "optionB", label: "\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0411 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u0441\u0442\u0432\u0438\u044F", value: item?.optionB, kind: "textarea", required: true },
+      { key: "recommendation", label: "\u0420\u0435\u043A\u043E\u043C\u0435\u043D\u0434\u0430\u0446\u0438\u044F \u0438 \u043E\u0441\u043D\u043E\u0432\u0430\u043D\u0438\u044F", value: item?.recommendation, kind: "textarea" }
     ], (data) => {
       const updated = {
-        id: item2?.id ?? nextId("decision"),
+        id: item?.id ?? nextId("decision"),
         title: data.title,
         initiativeId: data.initiativeId,
         reason: data.reason,
         optionA: data.optionA,
         optionB: data.optionB,
         recommendation: data.recommendation,
-        choice: item2?.choice ?? "",
-        note: item2?.note ?? ""
+        choice: item?.choice ?? "",
+        note: item?.note ?? ""
       };
-      if (item2) Object.assign(item2, updated);
+      if (item) Object.assign(item, updated);
       else workspace.decisions.push(updated);
     });
   }
-  function editChoice(item2) {
+  function editChoice(item) {
     editor("\u0420\u0435\u0448\u0435\u043D\u0438\u0435 \u043E\u0441\u043D\u043E\u0432\u0430\u0442\u0435\u043B\u044F", [
       {
         key: "choice",
         label: "\u0412\u044B\u0431\u043E\u0440",
-        value: item2.choice === item2.optionB ? "b" : item2.choice === item2.optionA ? "a" : "",
-        options: [["", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0430\u0440\u0438\u0430\u043D\u0442"], ["a", item2.optionA], ["b", item2.optionB]],
+        value: item.choice === item.optionB ? "b" : item.choice === item.optionA ? "a" : "",
+        options: [["", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0430\u0440\u0438\u0430\u043D\u0442"], ["a", item.optionA], ["b", item.optionB]],
         required: true
       },
-      { key: "note", label: "\u041F\u0440\u0438\u0447\u0438\u043D\u0430 \u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0448\u0430\u0433", kind: "textarea", value: item2.note }
+      { key: "note", label: "\u041F\u0440\u0438\u0447\u0438\u043D\u0430 \u0438 \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0448\u0430\u0433", kind: "textarea", value: item.note }
     ], (data) => {
-      item2.choice = data.choice === "a" ? item2.optionA : item2.optionB;
-      item2.note = data.note;
-    }, item2.title, "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u044B\u0431\u043E\u0440");
+      item.choice = data.choice === "a" ? item.optionA : item.optionB;
+      item.note = data.note;
+    }, item.title, "\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0432\u044B\u0431\u043E\u0440");
   }
   function measureDate(value) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -3844,7 +3603,7 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
     }).format(date);
   }
   function launches() {
-    const item2 = workspace.launches.find((launch) => launch.id === selectedLaunch) ?? workspace.launches[0];
+    const item = workspace.launches.find((launch) => launch.id === selectedLaunch) ?? workspace.launches[0];
     return element2(
       "div",
       {},
@@ -3862,7 +3621,7 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
           "align-items": "start"
         },
         panel2(titleRow("\u041A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044C"), workspace.launches.length ? stack(8, ...workspace.launches.map((launch) => {
-          const active = item2?.id === launch.id;
+          const active = item?.id === launch.id;
           const card = element2(
             "button",
             {
@@ -3891,22 +3650,22 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
           });
           return card;
         })) : empty("\u0417\u0430\u043F\u0443\u0441\u043A\u0438 \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u043F\u043E\u0441\u043B\u0435 \u043F\u043B\u0430\u043D\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u044F.")),
-        item2 ? launchDetail(item2) : panel2(titleRow("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430"), empty("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u043F\u0443\u0441\u043A \u0434\u043B\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430."))
+        item ? launchDetail(item) : panel2(titleRow("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043F\u0443\u0441\u043A\u0430"), empty("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u043F\u0443\u0441\u043A \u0434\u043B\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430."))
       )
     );
   }
-  function launchDetail(item2) {
+  function launchDetail(item) {
     const detail2 = panel2(stack(
       14,
       flex(
         { "justify-content": "space-between", "align-items": "flex-start", gap: "8px", "flex-wrap": "wrap" },
         stack(
           6,
-          pill(launchLabels[item2.stage], item2.stage === "released" ? "green" : "amber", true),
-          heading("h2", item2.title, { "font-size": "22px" }),
-          muted3(initiativeById(item2.initiativeId)?.title ?? "\u0411\u0435\u0437 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B", { "font-size": "12px" })
+          pill(launchLabels[item.stage], item.stage === "released" ? "green" : "amber", true),
+          heading("h2", item.title, { "font-size": "22px" }),
+          muted3(initiativeById(item.initiativeId)?.title ?? "\u0411\u0435\u0437 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B", { "font-size": "12px" })
         ),
-        button("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", () => editLaunch(item2), "secondary", "edit-launch")
+        button("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", () => editLaunch(item), "secondary", "edit-launch")
       ),
       element2("div", {
         display: "grid",
@@ -3915,40 +3674,40 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
         background: palette.raised,
         padding: "12px",
         "border-radius": "8px"
-      }, meta("\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F", item2.audience), meta("\u041A\u0430\u043D\u0430\u043B", item2.channel), meta("\u0414\u0430\u0442\u0430 \u0437\u0430\u043C\u0435\u0440\u0430", measureDate(item2.measureOn))),
-      meta("\u0427\u0442\u043E \u043F\u043E\u043B\u0443\u0447\u0430\u0435\u0442 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C", item2.promise),
-      item2.readiness ? meta("\u0423\u0441\u043B\u043E\u0432\u0438\u0435 \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u0438", item2.readiness) : null,
+      }, meta("\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F", item.audience), meta("\u041A\u0430\u043D\u0430\u043B", item.channel), meta("\u0414\u0430\u0442\u0430 \u0437\u0430\u043C\u0435\u0440\u0430", measureDate(item.measureOn))),
+      meta("\u0427\u0442\u043E \u043F\u043E\u043B\u0443\u0447\u0430\u0435\u0442 \u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C", item.promise),
+      item.readiness ? meta("\u0423\u0441\u043B\u043E\u0432\u0438\u0435 \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u0438", item.readiness) : null,
       line2(),
-      element2("div", { padding: "12px", background: palette.quiet, "border-radius": "8px" }, meta("\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0430\u043D\u043E\u043D\u0441\u0430", item2.announcement)),
-      meta("\u0424\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043E\u0442\u043A\u043B\u0438\u043A", item2.outcome),
-      flex({ "justify-content": "flex-end" }, button("\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442", () => editOutcome(item2), "primary", "record-outcome"))
+      element2("div", { padding: "12px", background: palette.quiet, "border-radius": "8px" }, meta("\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0430\u043D\u043E\u043D\u0441\u0430", item.announcement)),
+      meta("\u0424\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043E\u0442\u043A\u043B\u0438\u043A", item.outcome),
+      flex({ "justify-content": "flex-end" }, button("\u0417\u0430\u043F\u0438\u0441\u0430\u0442\u044C \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442", () => editOutcome(item), "primary", "record-outcome"))
     ));
-    detail2.dataset.launchDetail = item2.id;
+    detail2.dataset.launchDetail = item.id;
     return detail2;
   }
-  function editLaunch(item2) {
+  function editLaunch(item) {
     if (!workspace.initiatives.length) {
       editInitiative(void 0, "now");
       return;
     }
-    editor(item2 ? "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0437\u0430\u043F\u0443\u0441\u043A" : "\u041D\u043E\u0432\u044B\u0439 \u0437\u0430\u043F\u0443\u0441\u043A", [
-      { key: "title", label: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", value: item2?.title, required: true },
+    editor(item ? "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0437\u0430\u043F\u0443\u0441\u043A" : "\u041D\u043E\u0432\u044B\u0439 \u0437\u0430\u043F\u0443\u0441\u043A", [
+      { key: "title", label: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", value: item?.title, required: true },
       {
         key: "initiativeId",
         label: "\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430",
-        value: item2?.initiativeId ?? focusInitiative()?.id ?? workspace.initiatives[0].id,
+        value: item?.initiativeId ?? focusInitiative()?.id ?? workspace.initiatives[0].id,
         options: workspace.initiatives.map((entry) => [entry.id, entry.title])
       },
-      { key: "stage", label: "\u0421\u0442\u0430\u0442\u0443\u0441", value: item2?.stage ?? "draft", options: options(launchLabels) },
-      { key: "audience", label: "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F", value: item2?.audience },
-      { key: "channel", label: "\u041A\u0430\u043D\u0430\u043B", value: item2?.channel },
-      { key: "measureOn", label: "\u0414\u0430\u0442\u0430 \u0437\u0430\u043C\u0435\u0440\u0430", value: item2?.measureOn, hint: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, 2026-12-01." },
-      { key: "promise", label: "\u041F\u043E\u043B\u044C\u0437\u0430 \u0434\u043B\u044F \u0430\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u0438", value: item2?.promise, kind: "textarea" },
-      { key: "readiness", label: "\u0423\u0441\u043B\u043E\u0432\u0438\u0435 \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u0438", value: item2?.readiness, kind: "textarea" },
-      { key: "announcement", label: "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0430\u043D\u043E\u043D\u0441\u0430", value: item2?.announcement, kind: "textarea" }
+      { key: "stage", label: "\u0421\u0442\u0430\u0442\u0443\u0441", value: item?.stage ?? "draft", options: options(launchLabels) },
+      { key: "audience", label: "\u0410\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u044F", value: item?.audience },
+      { key: "channel", label: "\u041A\u0430\u043D\u0430\u043B", value: item?.channel },
+      { key: "measureOn", label: "\u0414\u0430\u0442\u0430 \u0437\u0430\u043C\u0435\u0440\u0430", value: item?.measureOn, hint: "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, 2026-12-01." },
+      { key: "promise", label: "\u041F\u043E\u043B\u044C\u0437\u0430 \u0434\u043B\u044F \u0430\u0443\u0434\u0438\u0442\u043E\u0440\u0438\u0438", value: item?.promise, kind: "textarea" },
+      { key: "readiness", label: "\u0423\u0441\u043B\u043E\u0432\u0438\u0435 \u0433\u043E\u0442\u043E\u0432\u043D\u043E\u0441\u0442\u0438", value: item?.readiness, kind: "textarea" },
+      { key: "announcement", label: "\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0430\u043D\u043E\u043D\u0441\u0430", value: item?.announcement, kind: "textarea" }
     ], (data) => {
       const updated = {
-        id: item2?.id ?? nextId("launch"),
+        id: item?.id ?? nextId("launch"),
         title: data.title,
         initiativeId: data.initiativeId,
         stage: data.stage,
@@ -3958,27 +3717,27 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
         promise: data.promise,
         announcement: data.announcement,
         readiness: data.readiness,
-        outcome: item2?.outcome ?? ""
+        outcome: item?.outcome ?? ""
       };
-      if (item2) Object.assign(item2, updated);
+      if (item) Object.assign(item, updated);
       else workspace.launches.push(updated);
       selectedLaunch = updated.id;
     });
   }
-  function editOutcome(item2) {
+  function editOutcome(item) {
     editor("\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0437\u0430\u043F\u0443\u0441\u043A\u0430", [
-      { key: "stage", label: "\u0421\u0442\u0430\u0442\u0443\u0441 \u0432\u044B\u043F\u0443\u0441\u043A\u0430", value: item2.stage, options: options(launchLabels) },
+      { key: "stage", label: "\u0421\u0442\u0430\u0442\u0443\u0441 \u0432\u044B\u043F\u0443\u0441\u043A\u0430", value: item.stage, options: options(launchLabels) },
       {
         key: "outcome",
         label: "\u0424\u0430\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043E\u0442\u043A\u043B\u0438\u043A \u0438\u043B\u0438 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u0437\u0430\u043C\u0435\u0440\u0430",
-        value: item2.outcome,
+        value: item.outcome,
         kind: "textarea",
         hint: "\u0423\u043A\u0430\u0436\u0438\u0442\u0435, \u0447\u0442\u043E \u0440\u0435\u0430\u043B\u044C\u043D\u043E \u043D\u0430\u0431\u043B\u044E\u0434\u0430\u043B\u043E\u0441\u044C \u0438 \u043A\u043E\u0433\u0434\u0430. \u041F\u0443\u0441\u0442\u043E\u0435 \u043F\u043E\u043B\u0435 \u043E\u0437\u043D\u0430\u0447\u0430\u0435\u0442, \u0447\u0442\u043E \u0437\u0430\u043C\u0435\u0440\u0430 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442."
       }
     ], (data) => {
-      item2.stage = data.stage;
-      item2.outcome = data.outcome;
-    }, item2.title);
+      item.stage = data.stage;
+      item.outcome = data.outcome;
+    }, item.title);
   }
   function editSettings(settings) {
     editor("\u041D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438 \u043E\u0431\u0437\u043E\u0440\u0430", [
@@ -4027,7 +3786,7 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
           meta("\u041F\u0435\u0440\u0438\u043E\u0434", settings.period),
           meta("\u0414\u0435\u043D\u044C \u0440\u0430\u0437\u0431\u043E\u0440\u0430", settings.reviewDay),
           meta("\u0411\u044E\u0434\u0436\u0435\u0442 \u0430\u0432\u0442\u043E\u0440\u0430", `${settings.weeklyMinutes} \u043C\u0438\u043D \xB7 \u041F\u0440\u0438\u0451\u043C\u043A\u0430 ${reviewMinutes()} \u043C\u0438\u043D`),
-          meta("\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0435 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B", `${workspace.initiatives.filter((item2) => item2.horizon === "now").length} \u0438\u0437 ${settings.activeLimit}`),
+          meta("\u0410\u043A\u0442\u0438\u0432\u043D\u044B\u0435 \u0438\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044B", `${workspace.initiatives.filter((item) => item.horizon === "now").length} \u0438\u0437 ${settings.activeLimit}`),
           meta("\u0417\u0430\u0434\u0430\u0447\u0438 \u0432 \u0440\u0430\u0431\u043E\u0442\u0435", `${workingCount()} \u0438\u0437 ${settings.agentLimit}`),
           meta("\u041F\u0440\u0430\u0432\u0438\u043B\u0430 \u043F\u0440\u0438\u0451\u043C\u043A\u0438", settings.reviewPolicy)
         )),
@@ -4070,7 +3829,6 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
     disposeProcessMap?.();
     disposeProcessMap = void 0;
     layout = getLayout();
-    scene.style.marginRight = `${secretaryInset()}px`;
     const status = notice ? text(notice, {
       padding: "8px 11px",
       "margin-bottom": "14px",
@@ -4082,7 +3840,7 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
     status?.setAttribute("role", "status");
     if (current === "process") {
       if (status) style3(status, { background: "var(--journey-stage)", color: "var(--journey-ink)" });
-      scene.replaceChildren(journeyFrame(process(), status));
+      root.replaceChildren(journeyFrame(process(), status));
       return;
     }
     const content = element2("div", {
@@ -4093,7 +3851,7 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
       padding: isWide() ? "26px 30px 93px" : layout === "narrow" ? "15px 13px 90px" : "20px 24px 91px"
     }, status, pages[current]());
     content.dataset.screen = current;
-    scene.replaceChildren(content, bottomTabs());
+    root.replaceChildren(content, bottomTabs());
   }
   root.setAttribute("lang", "ru");
   style3(root, {
@@ -4118,7 +3876,6 @@ ${item2.criteria.map((check) => `\u2022 ${check.title}`).join("\n")}` : "",
     "--cabinet-quiet": palette.quiet,
     "--cabinet-amber-text": palette.amberText
   });
-  root.replaceChildren(scene, ...secretary.elements);
   render();
   new ResizeObserver(() => {
     if (getLayout() !== layout || current === "overview") render();

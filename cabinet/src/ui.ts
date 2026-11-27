@@ -6,7 +6,7 @@ import {
 import { renderWeeklyOverview } from './overview-html.js';
 import { journeyAvatar, renderProcessMap } from './process-map.js';
 import { renderProcessSummary } from './process-summary.js';
-import { createSecretaryChat, type WorkspaceSdk } from './secretary-chat.js';
+import { connectSecretaryChat, type WorkspaceSdk } from './secretary-chat.js';
 import weeklyOverview from './weekly-overview.html';
 
 type Style = Record<string, string>;
@@ -254,45 +254,57 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
   let editorDialog: HTMLDialogElement | null = null;
   let sequence = 0;
   let layout = '';
-  let secretaryOpen = false;
-  const scene = element('div', { 'min-height': '100%', display: 'grid', 'min-width': '0' });
-  const secretary = createSecretaryChat({
+  const secretary = connectSecretaryChat(
     sdk,
-    snapshot: () => ({ workspace, weeklyMarkup }),
-    selection: () => ({
+    () => ({ workspace, weeklyMarkup }),
+    () => ({
       screen: current, boardId: currentBoard()?.id ?? '', initiativeId: selectedProcessInitiative,
     }),
-    apply: (next) => {
-      workspace = next.workspace;
-      weeklyMarkup = next.weeklyMarkup;
-      notify('Правки секретаря применены на время открытого окна.');
-    },
-    onClose: () => setSecretaryOpen(false),
-  });
+  );
 
   const nextId = (kind: string) => `local-${kind}-${++sequence}`;
   const initiativeById = (id: string) => workspace.initiatives.find((item) => item.id === id);
   const focusInitiative = () => workspace.initiatives.find((item) => item.horizon === 'now');
   const workingCount = () => workspace.tasks.filter((task) => task.stage === 'working').length;
   const reviewMinutes = () => workspace.tasks.reduce((sum, task) => sum + task.reviewMinutes, 0);
-  const secretaryInset = () => secretaryOpen && root.clientWidth >= 1300 ? 382 : 0;
-  const contentWidth = () => root.clientWidth - secretaryInset();
   const getLayout = () => {
-    const width = contentWidth();
+    const width = root.clientWidth;
     if (width < 630) return 'narrow';
     if (width < 865) return 'medium';
     return width < 1020 ? 'compact' : 'wide';
   };
   const isWide = () => layout === 'wide';
 
-  function setSecretaryOpen(value: boolean) {
-    secretaryOpen = value;
-    render();
-    secretary.setOpen(value);
-    if (!value) {
-      const trigger = scene.querySelector<HTMLElement>('[data-action="secretary"]')
-        ?? scene.querySelector<HTMLElement>('[aria-current="page"]');
-      trigger?.focus();
+  async function openSecretary() {
+    try {
+      await secretary.open();
+      notify('После ответа откройте кабинет и нажмите «Забрать правки».');
+    } catch (failure) {
+      notify(failure instanceof Error ? failure.message : 'Не удалось открыть чат секретаря.');
+    }
+  }
+
+  async function reviewSecretaryChanges() {
+    try {
+      const proposal = await secretary.readProposal();
+      if (!proposal) {
+        notify('В последнем завершённом ответе секретаря пока нет готовых правок.');
+        return;
+      }
+      const descriptions = element('ul', { margin: '0', 'padding-left': '19px' },
+        ...proposal.next.descriptions.map(description => element('li', {
+          'margin-bottom': '5px', 'overflow-wrap': 'anywhere',
+        }, description)));
+      const report = proposal.previewReport ? element('details', {},
+        element('summary', { cursor: 'pointer', color: palette.accentText }, 'Предпросмотр обзора недели'),
+        renderWeeklyOverview(proposal.next.weeklyMarkup, 520)) : null;
+      editor('Правки секретаря', [], () => {
+        if (!proposal.isCurrent()) return 'Кабинет изменился. Запросите правки заново.';
+        workspace = proposal.next.workspace;
+        weeklyMarkup = proposal.next.weeklyMarkup;
+      }, proposal.reply, 'Применить', stack(12, descriptions, report));
+    } catch (failure) {
+      notify(failure instanceof Error ? failure.message : 'Не удалось получить правки секретаря.');
     }
   }
 
@@ -310,7 +322,7 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
 
   function editor(
     title: string, fields: Field[], save: (values: Record<string, string>) => string | void,
-    description = '', actionLabel = 'Сохранить',
+    description = '', actionLabel = 'Сохранить', preview?: HTMLElement,
   ) {
     if (editorDialog) return;
     const dialog = element('dialog', {
@@ -355,7 +367,7 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
     };
     dialog.addEventListener('close', () => { if (editorDialog === dialog) close(); });
     dialog.append(element('div', { padding: '24px' },
-      stack(14, heading('h2', title), description ? muted(description) : null,
+      stack(14, heading('h2', title), description ? muted(description) : null, preview ?? null,
         ...inputs.map(({ label }) => label), error,
         flex({ 'justify-content': 'flex-end', gap: '8px' }, button('Отмена', close),
           button(actionLabel, commit, 'primary', 'save')))));
@@ -377,7 +389,7 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
   function bottomTabs() {
     const bar = element('nav', {
       position: 'fixed', bottom: layout === 'narrow' ? '9px' : '15px',
-      left: `calc((100% - ${secretaryInset()}px) / 2)`, transform: 'translateX(-50%)', 'z-index': '2',
+      left: '50%', transform: 'translateX(-50%)', 'z-index': '2',
       width: 'min(605px, calc(100% - 18px))', padding: '5px', gap: '3px',
       display: 'grid', 'grid-template-columns': `repeat(${navigation.length}, minmax(0, 1fr))`,
       background: palette.dock, 'backdrop-filter': 'blur(18px)',
@@ -422,7 +434,7 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
   }
 
   function overview() {
-    return renderWeeklyOverview(weeklyMarkup, contentWidth());
+    return renderWeeklyOverview(weeklyMarkup, root.clientWidth);
   }
 
   function currentBoard() {
@@ -535,20 +547,21 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
     profile.addEventListener('click', () => navigate('settings'));
     const secretaryGlyph = element('span', { 'font-size': '15px', 'line-height': '1' }, '✦');
     secretaryGlyph.setAttribute('aria-hidden', 'true');
-    const secretaryBackground = secretaryOpen ? 'var(--journey-active)' : 'var(--journey-control)';
     const secretaryButton = element('button', {
       display: 'inline-flex', 'align-items': 'center', gap: '5px', border: '1px solid var(--journey-border)',
-      color: secretaryOpen ? 'var(--journey-active-text)' : 'var(--journey-ink)', background: secretaryBackground,
+      color: 'var(--journey-ink)', background: 'var(--journey-control)',
       'border-radius': '22px', font: 'inherit', 'font-size': '11px', 'font-weight': '650',
       'min-height': '35px', padding: '6px 10px', cursor: 'pointer',
     }, secretaryGlyph, 'Секретарь');
     secretaryButton.type = 'button';
     secretaryButton.dataset.action = 'secretary';
-    secretaryButton.setAttribute('aria-controls', 'cabinet-secretary');
-    secretaryButton.setAttribute('aria-expanded', String(secretaryOpen));
-    secretaryButton.addEventListener('click', () => setSecretaryOpen(!secretaryOpen));
+    secretaryButton.title = 'Данные кабинета добавятся к сообщению, которое вы отправите в чате HoH.';
+    secretaryButton.addEventListener('click', () => { void openSecretary(); });
+    const proposals = secretary.hasContext() ? button('Забрать правки', () => { void reviewSecretaryChanges(); },
+      'quiet', 'secretary-proposal') : null;
+    if (proposals) style(proposals, { color: 'var(--journey-ink)', 'font-size': '11px' });
     const tools = flex({ 'align-items': 'center', gap: '4px', 'flex-wrap': 'wrap', 'justify-content': 'flex-end' },
-      secretaryButton,
+      secretaryButton, proposals,
       journeyAction('Выбрать инициативу', '⌕', () => root.querySelector<HTMLSelectElement>('[data-process-initiative]')?.focus()),
       journeyAction('Задачи агентов', 'tasks', () => navigate('tasks')),
       journeyAction('Очередь решений', 'decision', () => navigate('decisions')),
@@ -1241,7 +1254,6 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
     disposeProcessMap?.();
     disposeProcessMap = undefined;
     layout = getLayout();
-    scene.style.marginRight = `${secretaryInset()}px`;
     const status = notice ? text(notice, {
       padding: '8px 11px', 'margin-bottom': '14px', background: palette.quiet,
       'border-radius': '7px', 'font-size': '12px', color: palette.accentText,
@@ -1249,7 +1261,7 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
     status?.setAttribute('role', 'status');
     if (current === 'process') {
       if (status) style(status, { background: 'var(--journey-stage)', color: 'var(--journey-ink)' });
-      scene.replaceChildren(journeyFrame(process(), status));
+      root.replaceChildren(journeyFrame(process(), status));
       return;
     }
     const content = element('div', {
@@ -1257,7 +1269,7 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
       padding: isWide() ? '26px 30px 93px' : layout === 'narrow' ? '15px 13px 90px' : '20px 24px 91px',
     }, status, pages[current]());
     content.dataset.screen = current;
-    scene.replaceChildren(content, bottomTabs());
+    root.replaceChildren(content, bottomTabs());
   }
 
   root.setAttribute('lang', 'ru');
@@ -1269,7 +1281,6 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
     '--cabinet-accent-text': palette.accentText, '--cabinet-border': palette.border, '--cabinet-panel': palette.panel,
     '--cabinet-raised': palette.raised, '--cabinet-quiet': palette.quiet, '--cabinet-amber-text': palette.amberText,
   });
-  root.replaceChildren(scene, ...secretary.elements);
   render();
   new ResizeObserver(() => { if (getLayout() !== layout || current === 'overview') render(); }).observe(root);
 }

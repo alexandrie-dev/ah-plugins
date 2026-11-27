@@ -1,15 +1,15 @@
 {
   "formatVersion": 2,
   "id": "cabinet",
-  "version": "0.2.0",
-  "digest": "sha256:64ace34b122853a3818262921d2b21a4040dbbcc835d9bccd2b7734e17335488",
+  "version": "0.0.3",
+  "digest": "sha256:81c5e9f92810493b803b60007702db5c5a933a660d16854f340a1a681490dbd5",
   "ui": {
     "entry": "dist/ui.js"
   },
   "requestedPermissions": {
     "ui": [
       "page",
-      "secretary"
+      "secretaryChat"
     ]
   },
   "contributes": {
@@ -28,7 +28,7 @@
     "services": {
       "ui": {
         "protocolVersions": [
-          4
+          5
         ]
       }
     }
