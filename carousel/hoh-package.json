@@ -1,0 +1,16 @@
+{
+  "formatVersion": 2,
+  "id": "carousel",
+  "version": "0.3.0",
+  "requestedPermissions": {
+    "ui": ["homeReviewCarousel", "reviewQueue", "openQuickView"]
+  },
+  "contributes": {
+    "ui": {
+      "homeReviewCarousel": { "title": "Tasks for review" }
+    }
+  },
+  "requires": {
+    "services": { "ui": { "protocolVersions": [6] } }
+  }
+}
