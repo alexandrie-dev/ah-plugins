@@ -1,15 +1,17 @@
 {
   "formatVersion": 2,
   "id": "cabinet",
-  "version": "0.0.3",
-  "digest": "sha256:81c5e9f92810493b803b60007702db5c5a933a660d16854f340a1a681490dbd5",
+  "version": "0.0.4",
+  "digest": "sha256:993a00e7fdebc8ede7620fb894442158b1e01ed4d0cb0eb74685beb9324785f0",
   "ui": {
     "entry": "dist/ui.js"
   },
   "requestedPermissions": {
     "ui": [
       "page",
-      "secretaryChat"
+      "secretaryChat",
+      "storage",
+      "reportPreview"
     ]
   },
   "contributes": {
@@ -28,7 +30,7 @@
     "services": {
       "ui": {
         "protocolVersions": [
-          5
+          6
         ]
       }
     }

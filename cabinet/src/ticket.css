@@ -1,0 +1,352 @@
+.cab-ticket {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 19px 23px 23px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--cab-ink);
+  border: 1px solid var(--cab-line);
+  border-radius: var(--cab-card-radius);
+  background: var(--cab-card-surface);
+  box-shadow: var(--cab-card-shadow);
+  font: 13px/1.43 var(--cab-font);
+}
+
+.cab-ticket-sheet { min-width: 0; }
+.cab-ticket :is(h2, h3, p, dl, dd, ol, ul) { margin: 0; }
+.cab-ticket :is(ul, ol) { list-style: none; padding: 0; }
+.cab-ticket-muted { color: #a9acb5; }
+.cab-ticket-icon {
+  display: inline-grid;
+  flex: 0 0 auto;
+  position: relative;
+  width: 17px;
+  place-items: center;
+  color: currentColor;
+  font-size: 17px;
+  line-height: 1;
+}
+.cab-ticket-icon-button,
+.cab-ticket-options summary {
+  display: inline-grid;
+  width: 27px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #eeedf2;
+  cursor: pointer;
+  list-style: none;
+}
+.cab-ticket-icon-button:hover { background: #ffffff13; }
+.cab-ticket-options summary::-webkit-details-marker { display: none; }
+.cab-ticket-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 25px;
+  margin: -2px -6px 1px 0;
+}
+.cab-ticket-toolbar > :last-child .cab-ticket-icon { font-size: 24px; font-weight: 300; }
+.cab-ticket-link {
+  width: 17px;
+  height: 15px;
+  transform: rotate(-44deg);
+}
+.cab-ticket-link::before, .cab-ticket-link::after {
+  position: absolute;
+  width: 11px;
+  height: 6px;
+  top: 4px;
+  border: 1.4px solid currentColor;
+  border-radius: 4px;
+  content: '';
+}
+.cab-ticket-link::before { left: -1px; border-right-color: transparent; }
+.cab-ticket-link::after { right: -1px; border-left-color: transparent; }
+.cab-ticket-options { position: relative; }
+.cab-ticket-popover {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 5px);
+  right: 0;
+  min-width: max-content;
+  padding: 4px;
+  border: 1px solid #ffffff23;
+  border-radius: 8px;
+  background: #292d37;
+  box-shadow: 0 9px 20px #08090c8c;
+}
+.cab-ticket-menu-action {
+  display: block;
+  width: 100%;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+}
+.cab-ticket-menu-action:hover { background: #ffffff12; }
+
+.cab-ticket-category { display: flex; margin-bottom: 8px; }
+.cab-ticket-avatar {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.cab-ticket-tag, .cab-ticket-count, .cab-ticket-comments-count {
+  max-width: 100%;
+  padding: 3px 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 15px;
+  background: var(--cab-raised);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cab-ticket .cab-ticket-title {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.19;
+  letter-spacing: -.018em;
+  overflow-wrap: anywhere;
+}
+.cab-ticket .cab-ticket-description {
+  margin-top: 7px;
+  color: var(--cab-secondary);
+  font-size: 15px;
+  line-height: 1.46;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cab-ticket-state { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 15px 13px; }
+.cab-ticket-select-chip {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  min-width: 120px;
+  min-height: 36px;
+  border: 1px solid var(--cab-control-line);
+  border-radius: 11px;
+  background: var(--cab-card-field);
+}
+.cab-ticket-select-chip .cab-ticket-input {
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  min-height: 35px;
+  padding: 7px 32px 7px 36px;
+  cursor: pointer;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  font-size: 13px;
+}
+.cab-ticket-select-chip > .cab-ticket-icon { position: absolute; left: 11px; pointer-events: none; }
+.cab-ticket-select-chip::after {
+  position: absolute;
+  top: 13px;
+  right: 14px;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+  content: '';
+}
+.cab-ticket-select-chip option { color: var(--cab-ink); background: var(--cab-card-field); }
+.cab-ticket-state .cab-ticket-status-dot {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--cab-stage-accent);
+  border-radius: 50%;
+}
+
+.cab-ticket-meta {
+  padding-block: 9px 13px;
+  border-top: 1px solid #ffffff12;
+}
+.cab-ticket-meta-row {
+  min-height: 35px;
+  display: grid;
+  align-items: center;
+  gap: 10px;
+  grid-template-columns: minmax(117px, 37%) minmax(0, 1fr);
+}
+.cab-ticket-meta-row dt { display: flex; align-items: center; gap: 10px; color: #e4e3e9; }
+.cab-ticket-meta-row dd { min-width: 0; }
+.cab-ticket-person, .cab-ticket-avatars, .cab-ticket-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cab-ticket-person > :last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cab-ticket-avatar {
+  width: 24px;
+  height: 24px;
+  flex-basis: 24px;
+  font-size: 9px;
+  font-weight: 650;
+  color: #1d2025;
+  border: 1px solid #eadecf42;
+  background: linear-gradient(144deg, #eedfd1, #a88578);
+}
+.cab-ticket-avatars .cab-ticket-avatar + .cab-ticket-avatar { margin-left: -13px; }
+.cab-ticket-avatars .cab-ticket-avatar:nth-child(2) { background: linear-gradient(145deg, #e0dad6, #988a8f); }
+.cab-ticket-avatars .cab-ticket-avatar:nth-child(3) { background: linear-gradient(145deg, #e3ded5, #a3a7aa); }
+.cab-ticket-avatar-count { padding-left: 1px; }
+.cab-ticket-tags { gap: 5px; flex-wrap: wrap; }
+.cab-ticket-tag { padding: 3px 7px; font-size: 11px; }
+.cab-ticket-tag:hover { background: #575b65; }
+
+.cab-ticket-checklist {
+  border-top: 1px solid #ffffff16;
+  padding-block: 16px 14px;
+}
+.cab-ticket-check-head { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
+.cab-ticket-check-head h3 { font-size: 15px; font-weight: 650; }
+.cab-ticket-check-head .cab-ticket-icon-button { margin-left: auto; }
+.cab-ticket-count { padding: 1px 7px; min-width: 35px; text-align: center; }
+.cab-ticket-check-progress { display: flex; gap: 13px; align-items: center; font-variant-numeric: tabular-nums; }
+.cab-ticket-meter {
+  appearance: none;
+  width: 100%;
+  flex: 1 1 auto;
+  height: 5px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: var(--cab-meter-track);
+  accent-color: var(--cab-progress-fill);
+}
+.cab-ticket-meter::-webkit-progress-bar { border-radius: inherit; background: var(--cab-meter-track); }
+.cab-ticket-meter::-webkit-progress-value { border-radius: inherit; background: var(--cab-meter-fill); }
+.cab-ticket-meter::-moz-progress-bar { border-radius: inherit; background: var(--cab-meter-fill); }
+.cab-ticket .cab-ticket-checks { margin-top: 9px; }
+.cab-ticket-checks li { display: flex; align-items: center; gap: 6px; min-height: 31px; }
+.cab-ticket-check-label { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; cursor: pointer; }
+.cab-ticket-check-label > span { overflow-wrap: anywhere; }
+.cab-ticket-check-label > input {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--cab-progress-fill);
+}
+.cab-ticket-check-label > input:checked + span { color: #b5b5bf; text-decoration: line-through; }
+.cab-ticket-check-options .cab-ticket-icon-button { color: #afafb9; }
+.cab-ticket-add-check { display: flex; gap: 7px; margin-top: 6px; }
+.cab-ticket-add-check > input { flex: 1 1 auto; min-width: 0; }
+
+.cab-ticket-conversation { border-top: 1px solid #ffffff16; padding-top: 16px; }
+.cab-ticket-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cab-ticket-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-height: 35px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #eeedf2;
+  white-space: nowrap;
+}
+.cab-ticket-tab[aria-selected="true"] {
+  background: var(--cab-category-fill);
+  border-color: var(--cab-control-line);
+}
+.cab-ticket-tab:hover:not([aria-selected="true"]) { background: #ffffff0e; }
+.cab-ticket-comments-count { padding: 1px 5px; font-size: 11px; background: #ffffff12; }
+.cab-ticket-conversation-body { padding-top: 16px; }
+.cab-ticket-compose { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.cab-ticket-compose > .cab-ticket-avatar, .cab-ticket-comment-entry > .cab-ticket-avatar { width: 28px; height: 28px; flex-basis: 28px; }
+.cab-ticket-compose-field {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid var(--cab-line);
+  border-radius: 10px;
+  background: var(--cab-card-field);
+  padding: 4px 5px 4px 9px;
+}
+.cab-ticket-compose-field .cab-ticket-input {
+  min-width: 0;
+  min-height: 33px;
+  flex: 1 1 auto;
+  padding: 6px 4px;
+  border: 0;
+  background: transparent;
+  resize: vertical;
+}
+.cab-ticket-send .cab-ticket-icon { font-size: 16px; }
+.cab-ticket .cab-ticket-log { display: grid; gap: 8px; margin-top: 12px; }
+.cab-ticket-log li { display: flex; gap: 9px; padding: 7px 0; border-top: 1px solid #ffffff0d; }
+.cab-ticket-entry-content { min-width: 0; }
+.cab-ticket-entry-content p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cab-ticket-entry-byline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: #bdbdc6; }
+.cab-ticket-entry-byline strong { color: #f2f0f4; }
+.cab-ticket-activity-entry > .cab-ticket-icon { color: var(--cab-stage-accent); margin-top: 4px; }
+.cab-ticket-empty-log { color: #bbbcc7; }
+
+.cab-ticket-edit { display: grid; gap: 8px; padding-bottom: 14px; }
+.cab-ticket-field { display: grid; gap: 4px; min-width: 0; }
+.cab-ticket-field > span { font-size: 12px; color: #d1d1da; }
+.cab-ticket-fields-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.cab-ticket-input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--cab-control-line);
+  border-radius: 7px;
+  background: var(--cab-card-field);
+  color: inherit;
+}
+.cab-ticket-input::placeholder { color: var(--cab-muted); }
+.cab-ticket-input:is(textarea) { resize: vertical; }
+.cab-ticket-edit-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 7px; }
+.cab-ticket-button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid #ffffff21;
+  border-radius: 7px;
+  background: #32353d;
+  color: #f2f1f4;
+}
+.cab-ticket-button:hover { background: #3e404a; }
+.cab-ticket-submit { color: #27222a; border-color: transparent; background: var(--cab-primary-fill); }
+.cab-ticket-submit:hover { background: var(--cab-primary-hover); }
+.cab-ticket-notice {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: #372c36;
+  color: #ffdddf;
+  overflow-wrap: anywhere;
+}
+.cab-ticket-notice:empty { display: none; }
+
+@media (max-width: 500px) {
+  .cab-ticket { padding-inline: 15px; }
+  .cab-ticket-meta-row { grid-template-columns: minmax(104px, 36%) minmax(0, 1fr); }
+}
