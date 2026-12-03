@@ -1,7 +1,7 @@
 {
   "formatVersion": 2,
   "id": "cabinet",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "digest": "sha256:fbc7f7fdcdf802cf74a04164323f81570914fd29b490593205babbf7ae65e53c",
   "ui": {
     "entry": "dist/ui.js"
