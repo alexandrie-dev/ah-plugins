@@ -279,6 +279,7 @@ export async function loadWorkspace(storage: WorkspaceStorage | undefined): Prom
         const draft = structuredClone(state);
         update(draft);
         const payload = JSON.stringify(draft);
+        if (payload === JSON.stringify(state)) return state;
         const checked = parseWorkspace(payload);
         ({ revision } = await storage.save({ revision, data: payload }));
         state = checked;

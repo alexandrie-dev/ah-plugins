@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
-    "build": "npm run typecheck && esbuild src/ui.ts --bundle --format=esm --platform=browser --target=es2022 --loader:.css=text --loader:.webp=dataurl --outfile=dist/ui.js && node scripts/update-digest.mjs",
-    "test": "npm run build && node --test tests/*.test.mjs",
-    "check:bundle": "node scripts/update-digest.mjs --check"
+    "build": "npm run typecheck && node scripts/bundle.mjs",
+    "test": "npm run typecheck && npm run check:bundle && node --test tests/*.test.mjs",
+    "check:bundle": "node scripts/bundle.mjs --check"
   },
   "devDependencies": {
     "esbuild": "0.25.12",

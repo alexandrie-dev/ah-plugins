@@ -153,6 +153,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   let filtersOpen = false;
   let activeCard: string | undefined;
   let activeTicketSnapshot: Card | undefined;
+  let refreshCardResults: (() => void) | undefined;
   let activeDialog: HTMLDialogElement | null = null;
   const toolbar = node('header', 'cab-toolbar');
   const body = node('main', 'cab-content');
@@ -293,12 +294,14 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     return store.save(update).then(() => paint());
   }
 
-  async function move(id: string, destination: string | null, stage: Stage, beforeId?: string, trigger?: HTMLElement) {
+  async function move(id: string, update: (draft: Workspace) => void, keyboard = false) {
     try {
-      await store.save(draft => moveCard(draft, id, destination, stage, beforeId));
-      const restoreFocus = trigger && document.activeElement === trigger;
-      paint();
-      if (restoreFocus) body.querySelector<HTMLElement>(`[data-card="${id}"] .cab-card-title`)?.focus();
+      await store.save(update);
+      const selector = `[data-card="${id}"] .cab-card-title`;
+      const restoreFocus = keyboard && document.activeElement?.matches(selector);
+      refreshCardResults?.();
+      syncTicket();
+      if (restoreFocus) body.querySelector<HTMLElement>(selector)?.focus();
     } catch (error) {
       const item = node('div', 'cab-toast cab-toast-error');
       showFailure(item, error);
@@ -366,7 +369,8 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
         const current = saved.cards.find(item => item.id === card.id);
         if (!current) throw new Error('Карточка больше не существует.');
         if (ticketRail.firstElementChild === ticket) activeTicketSnapshot = current;
-        paint();
+        refreshCardResults?.();
+        syncTicket();
         return current;
       },
     });
@@ -454,9 +458,8 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     return searchQuery.trim().toLocaleLowerCase('ru');
   }
 
-  function filteredCards(cards: Card[]) {
-    const term = query();
-    return cards.filter(card => (!priorityFilter || card.priority === priorityFilter)
+  function filteredCards(cards: Card[], term = query(), priority = priorityFilter) {
+    return cards.filter(card => (!priority || card.priority === priority)
       && (!term || (card.title + ' ' + card.description + ' ' + (card.category ?? '')).toLocaleLowerCase('ru').includes(term)));
   }
 
@@ -520,6 +523,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       count.textContent = String(cards.length);
       paintColumns(kanban, cards, boardId);
     }
+    refreshCardResults = refresh;
     body.append(heading('Доска задач', count, selector,
       searchControl('Поиск задач…', refresh), filterControl(refresh), management,
       button('Задача', () => showCard(), 'cab-button cab-primary', 'plus')), kanban);
@@ -608,7 +612,8 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       const targetIndex = target ? cardsInColumn.findIndex(item => item.id === target.dataset.card) : -1;
       const bounds = target?.getBoundingClientRect();
       const offset = bounds && event.clientY >= bounds.y + bounds.height / 2 ? 1 : 0;
-      void move(card.id, board, stage, targetIndex < 0 ? undefined : cardsInColumn[targetIndex + offset]?.id);
+      const before = targetIndex < 0 ? undefined : cardsInColumn[targetIndex + offset]?.id;
+      void move(card.id, draft => moveCard(draft, card.id, board, stage, before));
     };
     element.onpointercancel = element.onlostpointercapture = clearDrag;
     element.addEventListener('click', event => {
@@ -616,25 +621,28 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     }, true);
     headline.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown');
     headline.onkeydown = event => {
-      if (!event.altKey) return;
-      const from = stages.indexOf(card.stage);
-      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-        const to = stages[from + (event.key === 'ArrowRight' ? 1 : -1)];
-        if (!to) return;
-        event.preventDefault();
-        void move(card.id, board, to, undefined, headline);
-      }
-      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-        const column = store.state.cards.filter(item => item.boardId === board && item.stage === card.stage);
-        const visible = filteredCards(column);
-        const index = visible.findIndex(item => item.id === card.id);
-        const down = event.key === 'ArrowDown';
+      const key = event.key;
+      if (!event.altKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) return;
+      event.preventDefault();
+      const term = query();
+      const priority = priorityFilter;
+      void move(card.id, draft => {
+        const current = draft.cards.find(item => item.id === card.id);
+        if (!current || current.boardId !== board) return;
+        if (key === 'ArrowRight' || key === 'ArrowLeft') {
+          const stage = stages[stages.indexOf(current.stage) + (key === 'ArrowRight' ? 1 : -1)];
+          if (stage) moveCard(draft, current.id, board, stage);
+          return;
+        }
+        const column = draft.cards.filter(item => item.boardId === board && item.stage === current.stage);
+        const visible = filteredCards(column, term, priority);
+        const index = visible.indexOf(current);
+        const down = key === 'ArrowDown';
         const neighbor = visible[index + (down ? 1 : -1)];
         if (index < 0 || !neighbor) return;
         const before = down ? column[column.indexOf(neighbor) + 1] : neighbor;
-        event.preventDefault();
-        void move(card.id, board, card.stage, before?.id, headline);
-      }
+        moveCard(draft, current.id, board, current.stage, before?.id);
+      }, true);
     };
     return element;
   }
@@ -646,7 +654,9 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       const cards = filteredCards(store.state.cards);
       count.textContent = String(cards.length);
       paintCardList(results, cards);
+      markTicketSelection();
     }
+    refreshCardResults = refresh;
     body.append(heading('Карточки', count, null, searchControl('Поиск карточек…', refresh),
       filterControl(refresh), button('Карточка', () => showCard(), 'cab-button cab-primary', 'plus')), results);
     refresh();
@@ -750,19 +760,23 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   }
 
   function paintBody() {
+    refreshCardResults = undefined;
     if (page !== 'reports' && page !== 'home') stopPreview();
     body.replaceChildren();
     if (page === 'home') paintHome();
     else if (page === 'board') paintBoard();
     else if (page === 'cards') paintCards();
     else paintReports();
-    if (page === 'cards') markTicketSelection();
   }
 
   function paint() {
     if (!store.state.boards.some(board => board.id === boardId)) boardId = store.state.boards[0]?.id ?? '';
     paintToolbar();
     paintBody();
+    syncTicket();
+  }
+
+  function syncTicket() {
     if (activeCard) {
       const current = store.state.cards.find(card => card.id === activeCard);
       if (!current) closeTicket(false);

@@ -20,6 +20,10 @@ function mountFixture(mount) {
         return snapshot();
       },
       async save({ revision, data }) {
+        if (window.delayNextSave) {
+          window.delayNextSave = false;
+          await new Promise(resolve => { window.completeSave = resolve; });
+        }
         if (snapshot().revision !== revision) throw Object.assign(Error('changed'), { code: 'conflict' });
         const next = crypto.randomUUID().replaceAll('-', '');
         localStorage.workspace = JSON.stringify({ revision: next, data });
@@ -190,6 +194,36 @@ test('keyboard moves retain focus for successive moves', async t => {
   assert.equal(await title.evaluate(node => document.activeElement===node),true);
   await page.keyboard.press('Alt+ArrowRight');
   await page.locator('[data-stage="review"] .cab-card-title').waitFor();
+});
+
+test('keyboard moves queued against the same title advance twice and keep focus', async t => {
+  const page = await open(t, { state: { ...initial, cards: [{ ...task, boardId: 'main' }] } });
+  await tab(page, 'board').click();
+  const title = page.locator('[data-card="task"] .cab-card-title');
+  await title.focus();
+  await page.evaluate(() => { window.delayNextSave = true; });
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.waitForFunction(() => typeof window.completeSave === 'function');
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.evaluate(() => window.completeSave());
+  await page.locator('[data-stage="review"] .cab-card-title').waitFor();
+  assert.ok(await title.evaluate(node => document.activeElement === node));
+});
+
+test('finishing a ticket save preserves the search in a different view', async t => {
+  const page = await open(t);
+  await editTicket(page);
+  await page.locator('.cab-ticket-edit-title').fill('Сохранено');
+  await page.evaluate(() => { window.delayNextSave = true; });
+  await button(page, 'Сохранить').click();
+  await page.waitForFunction(() => typeof window.completeSave === 'function');
+  await tab(page, 'reports').click();
+  const search = page.getByRole('searchbox');
+  await search.fill('Отчёт');
+  await page.evaluate(() => window.completeSave());
+  await page.waitForFunction(() => JSON.parse(JSON.parse(localStorage.workspace).data).cards[0].title === 'Сохранено');
+  assert.ok(await search.evaluate(node => node === document.activeElement));
+  assert.equal(await search.inputValue(), 'Отчёт');
 });
 
 test('board and ticket pickers support keyboard selection and Escape inside a dialog', async t => {

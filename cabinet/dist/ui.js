@@ -564,6 +564,7 @@ async function loadWorkspace(storage) {
         const draft = structuredClone(state);
         update(draft);
         const payload = JSON.stringify(draft);
+        if (payload === JSON.stringify(state)) return state;
         const checked = parseWorkspace(payload);
         ({ revision } = await storage.save({ revision, data: payload }));
         state = checked;
@@ -2363,6 +2364,7 @@ function start(app, store, sdk) {
   let filtersOpen = false;
   let activeCard;
   let activeTicketSnapshot;
+  let refreshCardResults;
   let activeDialog = null;
   const toolbar = node2("header", "cab-toolbar");
   const body = node2("main", "cab-content");
@@ -2496,12 +2498,14 @@ function start(app, store, sdk) {
   function mutate(update) {
     return store.save(update).then(() => paint());
   }
-  async function move(id, destination, stage, beforeId, trigger) {
+  async function move(id, update, keyboard = false) {
     try {
-      await store.save((draft) => moveCard(draft, id, destination, stage, beforeId));
-      const restoreFocus = trigger && document.activeElement === trigger;
-      paint();
-      if (restoreFocus) body.querySelector(`[data-card="${id}"] .cab-card-title`)?.focus();
+      await store.save(update);
+      const selector = `[data-card="${id}"] .cab-card-title`;
+      const restoreFocus = keyboard && document.activeElement?.matches(selector);
+      refreshCardResults?.();
+      syncTicket();
+      if (restoreFocus) body.querySelector(selector)?.focus();
     } catch (error) {
       const item = node2("div", "cab-toast cab-toast-error");
       showFailure(item, error);
@@ -2564,7 +2568,8 @@ function start(app, store, sdk) {
         const current = saved.cards.find((item) => item.id === card.id);
         if (!current) throw new Error("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442.");
         if (ticketRail.firstElementChild === ticket) activeTicketSnapshot = current;
-        paint();
+        refreshCardResults?.();
+        syncTicket();
         return current;
       }
     });
@@ -2647,9 +2652,8 @@ function start(app, store, sdk) {
   function query() {
     return searchQuery.trim().toLocaleLowerCase("ru");
   }
-  function filteredCards(cards) {
-    const term = query();
-    return cards.filter((card) => (!priorityFilter || card.priority === priorityFilter) && (!term || (card.title + " " + card.description + " " + (card.category ?? "")).toLocaleLowerCase("ru").includes(term)));
+  function filteredCards(cards, term = query(), priority = priorityFilter) {
+    return cards.filter((card) => (!priority || card.priority === priority) && (!term || (card.title + " " + card.description + " " + (card.category ?? "")).toLocaleLowerCase("ru").includes(term)));
   }
   function filterControl(refresh) {
     const toggle = button("\u0424\u0438\u043B\u044C\u0442\u0440", () => {
@@ -2723,6 +2727,7 @@ function start(app, store, sdk) {
       count.textContent = String(cards.length);
       paintColumns(kanban, cards, boardId);
     }
+    refreshCardResults = refresh;
     body.append(heading(
       "\u0414\u043E\u0441\u043A\u0430 \u0437\u0430\u0434\u0430\u0447",
       count,
@@ -2830,7 +2835,8 @@ function start(app, store, sdk) {
       const targetIndex = target ? cardsInColumn.findIndex((item) => item.id === target.dataset.card) : -1;
       const bounds = target?.getBoundingClientRect();
       const offset = bounds && event.clientY >= bounds.y + bounds.height / 2 ? 1 : 0;
-      void move(card.id, board, stage, targetIndex < 0 ? void 0 : cardsInColumn[targetIndex + offset]?.id);
+      const before = targetIndex < 0 ? void 0 : cardsInColumn[targetIndex + offset]?.id;
+      void move(card.id, (draft) => moveCard(draft, card.id, board, stage, before));
     };
     element.onpointercancel = element.onlostpointercapture = clearDrag;
     element.addEventListener("click", (event) => {
@@ -2838,25 +2844,28 @@ function start(app, store, sdk) {
     }, true);
     headline.setAttribute("aria-keyshortcuts", "Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown");
     headline.onkeydown = (event) => {
-      if (!event.altKey) return;
-      const from = stages.indexOf(card.stage);
-      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-        const to = stages[from + (event.key === "ArrowRight" ? 1 : -1)];
-        if (!to) return;
-        event.preventDefault();
-        void move(card.id, board, to, void 0, headline);
-      }
-      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-        const column = store.state.cards.filter((item) => item.boardId === board && item.stage === card.stage);
-        const visible = filteredCards(column);
-        const index = visible.findIndex((item) => item.id === card.id);
-        const down = event.key === "ArrowDown";
+      const key = event.key;
+      if (!event.altKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
+      event.preventDefault();
+      const term = query();
+      const priority = priorityFilter;
+      void move(card.id, (draft) => {
+        const current = draft.cards.find((item) => item.id === card.id);
+        if (!current || current.boardId !== board) return;
+        if (key === "ArrowRight" || key === "ArrowLeft") {
+          const stage = stages[stages.indexOf(current.stage) + (key === "ArrowRight" ? 1 : -1)];
+          if (stage) moveCard(draft, current.id, board, stage);
+          return;
+        }
+        const column = draft.cards.filter((item) => item.boardId === board && item.stage === current.stage);
+        const visible = filteredCards(column, term, priority);
+        const index = visible.indexOf(current);
+        const down = key === "ArrowDown";
         const neighbor = visible[index + (down ? 1 : -1)];
         if (index < 0 || !neighbor) return;
         const before = down ? column[column.indexOf(neighbor) + 1] : neighbor;
-        event.preventDefault();
-        void move(card.id, board, card.stage, before?.id, headline);
-      }
+        moveCard(draft, current.id, board, current.stage, before?.id);
+      }, true);
     };
     return element;
   }
@@ -2867,7 +2876,9 @@ function start(app, store, sdk) {
       const cards = filteredCards(store.state.cards);
       count.textContent = String(cards.length);
       paintCardList(results, cards);
+      markTicketSelection();
     }
+    refreshCardResults = refresh;
     body.append(heading(
       "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0438",
       count,
@@ -2988,18 +2999,21 @@ function start(app, store, sdk) {
     else stopPreview();
   }
   function paintBody() {
+    refreshCardResults = void 0;
     if (page !== "reports" && page !== "home") stopPreview();
     body.replaceChildren();
     if (page === "home") paintHome();
     else if (page === "board") paintBoard();
     else if (page === "cards") paintCards();
     else paintReports();
-    if (page === "cards") markTicketSelection();
   }
   function paint() {
     if (!store.state.boards.some((board) => board.id === boardId)) boardId = store.state.boards[0]?.id ?? "";
     paintToolbar();
     paintBody();
+    syncTicket();
+  }
+  function syncTicket() {
     if (activeCard) {
       const current = store.state.cards.find((card) => card.id === activeCard);
       if (!current) closeTicket(false);
