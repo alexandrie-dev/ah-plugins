@@ -16,6 +16,7 @@ function mountFixture(mount) {
           window.failLoad = false;
           throw Error('load failed');
         }
+        if (window.delayLoad) await new Promise(resolve => { window.completeLoad = resolve; });
         return snapshot();
       },
       async save({ revision, data }) {
@@ -130,6 +131,43 @@ test('a failed initial load and a conflicting save can recover without overwriti
   await tab(page,'cards').click();
   await button(page,'Из другого окна').waitFor();
   assert.equal((await saved(page)).cards[0].title,'Из другого окна');
+});
+
+test('a ticket cannot resubmit its stale draft while conflict recovery loads', async t => {
+  const page = await open(t);
+  await editTicket(page);
+  await page.locator('.cab-ticket-edit-title').fill('Старый черновик');
+  await page.evaluate(() => {
+    const data = JSON.parse(JSON.parse(localStorage.workspace).data);
+    data.cards[0].title = 'Из другого окна';
+    localStorage.workspace = JSON.stringify({ revision: 'newer', data: JSON.stringify(data) });
+    window.delayLoad = true;
+  });
+  await button(page, 'Сохранить').click();
+  await button(page, 'Загрузить актуальные данные').click();
+  await page.waitForFunction(() => typeof window.completeLoad === 'function');
+  // Exercise an already queued submit even if the form has become inert.
+  await page.locator('.cab-ticket-edit').evaluate(form => form.requestSubmit());
+  await page.evaluate(() => window.completeLoad());
+  await page.locator('.cab-ticket-edit').waitFor({ state: 'detached' });
+  assert.equal((await saved(page)).cards[0].title, 'Из другого окна');
+});
+
+test('filtered keyboard moves use the full column order for insertion', async t => {
+  const cards = ['A', 'B', 'C'].map((letter, index) => ({
+    ...task, id: letter.toLowerCase(), title: (index < 2 ? 'Видна ' : '') + letter, boardId: 'main',
+  }));
+  const page = await open(t, { state: { ...initial, cards } });
+  await tab(page, 'board').click();
+  await page.getByRole('searchbox').fill('Видна');
+  const title = page.locator('[data-card="a"] .cab-card-title');
+  await title.focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForFunction(() => JSON.parse(JSON.parse(localStorage.workspace).data).cards[0].id === 'b');
+  assert.deepEqual((await saved(page)).cards.map(card => card.id), ['b', 'a', 'c']);
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.waitForFunction(() => JSON.parse(JSON.parse(localStorage.workspace).data).cards[0].id === 'a');
+  assert.deepEqual((await saved(page)).cards.map(card => card.id), ['a', 'b', 'c']);
 });
 
 test('report preview below the fold remains openable in a narrow window', async t => {

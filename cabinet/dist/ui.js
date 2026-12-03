@@ -532,6 +532,7 @@ async function loadWorkspace(storage) {
   let { revision, data } = await storage.load();
   let state = data === null ? emptyWorkspace() : parseWorkspace(data);
   let pending = Promise.resolve();
+  let reloading;
   function enqueue(operation) {
     const result = pending.then(operation);
     pending = result.then(() => {
@@ -547,14 +548,18 @@ async function loadWorkspace(storage) {
       return revision;
     },
     reload() {
-      return enqueue(async () => {
+      reloading ??= enqueue(async () => {
         const latest = await storage.load();
         const checked = latest.data === null ? emptyWorkspace() : parseWorkspace(latest.data);
         state = checked;
         revision = latest.revision;
+      }).finally(() => {
+        reloading = void 0;
       });
+      return reloading;
     },
     save(update) {
+      if (reloading) return Promise.reject(new Error("\u0418\u0434\u0451\u0442 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0445 \u0434\u0430\u043D\u043D\u044B\u0445."));
       return enqueue(async () => {
         const draft = structuredClone(state);
         update(draft);
@@ -2464,6 +2469,9 @@ function start(app, store, sdk) {
     const text3 = node2("span", "", "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F \u0432 \u0434\u0440\u0443\u0433\u043E\u043C \u043E\u043A\u043D\u0435. \u041F\u0440\u0438 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0435 \u043D\u0435\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0439 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0431\u0443\u0434\u0435\u0442 \u0437\u0430\u043A\u0440\u044B\u0442.");
     const reload = button("\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435", async () => {
       reload.disabled = true;
+      const dialog = activeDialog;
+      app.inert = true;
+      if (dialog) dialog.inert = true;
       try {
         await store.reload();
         activeDialog?.close();
@@ -2473,6 +2481,9 @@ function start(app, store, sdk) {
       } catch (failure) {
         text3.textContent = message(failure);
         reload.disabled = false;
+      } finally {
+        app.inert = false;
+        if (dialog) dialog.inert = false;
       }
     });
     container.replaceChildren(text3, reload);
@@ -2836,10 +2847,13 @@ function start(app, store, sdk) {
         void move(card.id, board, to, void 0, headline);
       }
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-        const siblings = filteredCards(store.state.cards.filter((item) => item.boardId === board && item.stage === card.stage));
-        const index = siblings.findIndex((item) => item.id === card.id);
-        const before = event.key === "ArrowUp" ? siblings[index - 1] : siblings[index + 2];
-        if (event.key === "ArrowUp" ? index <= 0 : index === siblings.length - 1) return;
+        const column = store.state.cards.filter((item) => item.boardId === board && item.stage === card.stage);
+        const visible = filteredCards(column);
+        const index = visible.findIndex((item) => item.id === card.id);
+        const down = event.key === "ArrowDown";
+        const neighbor = visible[index + (down ? 1 : -1)];
+        if (index < 0 || !neighbor) return;
+        const before = down ? column[column.indexOf(neighbor) + 1] : neighbor;
         event.preventDefault();
         void move(card.id, board, card.stage, before?.id, headline);
       }

@@ -263,6 +263,9 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     const text = node('span', '', 'Кабинет изменился в другом окне. При загрузке несохранённый черновик будет закрыт.');
     const reload = button('Загрузить актуальные данные', async () => {
       reload.disabled = true;
+      const dialog = activeDialog;
+      app.inert = true;
+      if (dialog) dialog.inert = true;
       try {
         await store.reload();
         activeDialog?.close();
@@ -272,6 +275,9 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       } catch (failure) {
         text.textContent = message(failure);
         reload.disabled = false;
+      } finally {
+        app.inert = false;
+        if (dialog) dialog.inert = false;
       }
     });
     container.replaceChildren(text, reload);
@@ -619,10 +625,13 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
         void move(card.id, board, to, undefined, headline);
       }
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-        const siblings = filteredCards(store.state.cards.filter(item => item.boardId === board && item.stage === card.stage));
-        const index = siblings.findIndex(item => item.id === card.id);
-        const before = event.key === 'ArrowUp' ? siblings[index - 1] : siblings[index + 2];
-        if (event.key === 'ArrowUp' ? index <= 0 : index === siblings.length - 1) return;
+        const column = store.state.cards.filter(item => item.boardId === board && item.stage === card.stage);
+        const visible = filteredCards(column);
+        const index = visible.findIndex(item => item.id === card.id);
+        const down = event.key === 'ArrowDown';
+        const neighbor = visible[index + (down ? 1 : -1)];
+        if (index < 0 || !neighbor) return;
+        const before = down ? column[column.indexOf(neighbor) + 1] : neighbor;
         event.preventDefault();
         void move(card.id, board, card.stage, before?.id, headline);
       }

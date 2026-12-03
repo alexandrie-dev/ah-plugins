@@ -255,6 +255,7 @@ export async function loadWorkspace(storage: WorkspaceStorage | undefined): Prom
   let { revision, data } = await storage.load();
   let state = data === null ? emptyWorkspace() : parseWorkspace(data);
   let pending = Promise.resolve();
+  let reloading: Promise<void> | undefined;
   function enqueue<T>(operation: () => Promise<T>): Promise<T> {
     const result = pending.then(operation);
     pending = result.then(() => {}, () => {});
@@ -264,14 +265,16 @@ export async function loadWorkspace(storage: WorkspaceStorage | undefined): Prom
     get state() { return state; },
     get revision() { return revision; },
     reload() {
-      return enqueue(async () => {
+      reloading ??= enqueue(async () => {
         const latest = await storage.load();
         const checked = latest.data === null ? emptyWorkspace() : parseWorkspace(latest.data);
         state = checked;
         revision = latest.revision;
-      });
+      }).finally(() => { reloading = undefined; });
+      return reloading;
     },
     save(update) {
+      if (reloading) return Promise.reject(new Error('Идёт загрузка актуальных данных.'));
       return enqueue(async () => {
         const draft = structuredClone(state);
         update(draft);
