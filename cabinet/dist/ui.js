@@ -1813,8 +1813,8 @@ var tracker_default = `:root {
 .cab-breadcrumb { white-space: nowrap; color: var(--cab-secondary); font-size: 13px; }
 .cab-breadcrumb strong { color: var(--cab-ink); font-weight: 650; }
 .cab-slash { color: var(--cab-muted); }
-.cab-host-background :is(.cab-toolbar, .cab-home-header) { color: var(--cab-backdrop-foreground); }
-.cab-host-background :is(.cab-breadcrumb, .cab-breadcrumb strong, .cab-slash, .cab-home-label span) { color: inherit; }
+.cab-host-background .cab-toolbar { color: var(--cab-backdrop-foreground); }
+.cab-host-background :is(.cab-breadcrumb, .cab-breadcrumb strong, .cab-slash) { color: inherit; }
 .cab-host-background .cab-nav-item:hover { color: var(--cab-ink); }
 .cab-search {
   min-width: 100px;
@@ -2113,28 +2113,17 @@ var tracker_default = `:root {
 
 .cab-empty { display: grid; justify-items: start; gap: 8px; min-height: 130px; margin: 16px var(--cab-gutter); padding: 22px; border: 1px solid var(--cab-line); border-radius: 14px; background: var(--cab-panel); }
 .cab-empty h2 { font-size: 17px; }
-.cab-empty p, .cab-report-hint { color: var(--cab-muted); }
+.cab-empty p { color: var(--cab-muted); }
 .cab-loading { display: grid; place-items: center; height: 100%; color: var(--cab-muted); }
 
-.cab-reports-layout { display: grid; grid-template-columns: minmax(170px, 232px) minmax(0, 1fr); gap: 14px; margin: 15px var(--cab-gutter); min-width: 0; }
-.cab-report-list { min-width: 0; align-self: start; padding: 4px; border: 1px solid var(--cab-line); border-radius: 9px; background: var(--cab-panel); }
+.cab-report-list { min-width: 0; margin: 15px var(--cab-gutter); padding: 4px; border: 1px solid var(--cab-line); border-radius: 9px; background: var(--cab-panel); }
 .cab-report-entry { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 3px 7px; width: 100%; padding: 9px 8px; text-align: left; border: 0; border-radius: 7px; background: transparent; }
 .cab-report-entry > span:not(.cab-icon) { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .cab-report-entry > small { grid-column: 2; color: var(--cab-muted); font-size: 11px; }
 .cab-report-entry:hover { background: var(--cab-raised); }
-.cab-report-entry[aria-current] { background: var(--cab-highlight); color: var(--cab-accent); }
-.cab-report-panel { min-width: 0; overflow: hidden; min-height: 130px; border: 1px solid var(--cab-line); border-radius: 9px; background: var(--cab-panel); }
-.cab-report-panel h2 { padding: 11px 13px; border-bottom: 1px solid var(--cab-line); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cab-report-preview { width: 100%; height: max(320px, calc(100dvh - 280px)); padding: 11px; background: var(--cab-canvas); }
-.cab-report-preview:empty { padding: 0; }
-.cab-report-hint { padding: 14px; }
+.cab-document { width: 100%; height: 100%; }
+.cab-document:not(:empty) { padding: 16px var(--cab-gutter); }
 .cab-toolbar[data-page="home"] .cab-chapter { margin-block: 10px; }
-.cab-home { margin: 12px var(--cab-gutter) 8px; min-width: 0; }
-.cab-home-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 9px; }
-.cab-home-label { display: flex; gap: 7px 12px; align-items: baseline; flex-wrap: wrap; }
-.cab-home-label h2 { font-size: 17px; font-weight: 650; }
-.cab-home-label span { font-size: 12px; color: var(--cab-muted); }
-.cab-home-preview { height: max(320px, calc(100dvh - 210px)); border-radius: 12px; background: #111014; }
 .cab-dialog {
   margin: auto;
   min-width: 0;
@@ -2206,8 +2195,6 @@ var tracker_default = `:root {
   .cab-board-selector { padding-left: 8px; }
   .cab-search { min-width: 110px; width: max(110px, 22vw); }
   .cab-heading-actions { gap: 5px; flex-wrap: wrap; }
-  .cab-reports-layout { grid-template-columns: minmax(0, 1fr); margin-inline: 10px; }
-  .cab-report-preview { height: max(220px, calc(100vh - 260px)); }
   .cab-dialog-footer { flex-wrap: wrap; }
 }
 
@@ -2242,6 +2229,7 @@ var symbols = {
   one: "\u25C7",
   chat: "\u2726",
   move: "\u2194",
+  back: "\u2190",
   settings: "\u2637",
   check: "\u2713",
   category: "\u25C7",
@@ -2518,7 +2506,7 @@ function start(app, store, sdk) {
     stopPreview();
     closeTicket(false);
     page = next;
-    selectedReport = null;
+    selectedReport = next === "reports" && store.state.reports.length === 1 ? store.state.reports[0].id : null;
     searchQuery = "";
     filtersOpen = false;
     body.scrollTop = 0;
@@ -2584,7 +2572,8 @@ function start(app, store, sdk) {
     const sections = node2("nav", "cab-nav");
     sections.setAttribute("aria-label", "\u0420\u0430\u0437\u0434\u0435\u043B\u044B \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430");
     for (const key of Object.keys(pages)) {
-      const entry = button(pages[key], () => navigate(key), "cab-nav-item", pageIcons[key]);
+      const reading = key === "reports" && page === key && selectedReport !== null;
+      const entry = reading ? button("\u0412\u0441\u0435 \u043E\u0442\u0447\u0451\u0442\u044B", showReportLibrary, "cab-nav-item", "back") : button(pages[key], () => navigate(key), "cab-nav-item", pageIcons[key]);
       entry.dataset.page = key;
       if (page === key) entry.setAttribute("aria-current", "page");
       sections.append(entry);
@@ -2926,17 +2915,52 @@ function start(app, store, sdk) {
     table.append(rows2);
     results.append(node2("div", "cab-table-scroll", table));
   }
+  function showReportLibrary() {
+    const previous = selectedReport;
+    selectedReport = null;
+    stopPreview();
+    paint();
+    const entry = Array.from(body.querySelectorAll(".cab-report-entry")).find((item) => item.dataset.reportId === previous);
+    (entry ?? body.querySelector("input[type=search]"))?.focus();
+  }
+  function paintDocument(report) {
+    const documentView = node2("section", "cab-document");
+    documentView.setAttribute("aria-label", report.title);
+    body.replaceChildren(documentView);
+    body.scrollTop = 0;
+    showPreview(documentView, report);
+  }
   function paintReports() {
+    const selected = store.state.reports.find((report) => report.id === selectedReport);
+    if (selected) {
+      paintDocument(selected);
+      return;
+    }
     const count = node2("span", "cab-count", "0");
     const results = node2("div");
-    function refresh(openSelected = false) {
+    function refresh() {
       const term = query();
       const reports = store.state.reports.filter((report) => !term || report.title.toLocaleLowerCase("ru").includes(term));
       count.textContent = String(reports.length);
-      paintReportList(results, reports, (reportId) => {
-        selectedReport = reportId;
-        refresh(true);
-      }, openSelected);
+      if (!reports.length) {
+        results.replaceChildren(frame(
+          term ? "\u041E\u0442\u0447\u0451\u0442\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B" : "\u041E\u0442\u0447\u0451\u0442\u043E\u0432 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442",
+          node2("p", "", term ? "\u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0440\u043E\u0441." : "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 HTML \u0438\u043B\u0438 \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043E\u0442\u0447\u0451\u0442.")
+        ));
+        return;
+      }
+      const list = node2("div", "cab-report-list");
+      for (const report of reports) {
+        const entry = button(report.title, () => {
+          selectedReport = report.id;
+          paint();
+          toolbar.querySelector('[data-page="reports"]')?.focus();
+        }, "cab-report-entry", "reports");
+        entry.dataset.reportId = report.id;
+        entry.append(node2("small", "", date(report.createdAt)));
+        list.append(entry);
+      }
+      results.replaceChildren(list);
     }
     body.append(heading(
       "\u041E\u0442\u0447\u0451\u0442\u044B",
@@ -2946,35 +2970,6 @@ function start(app, store, sdk) {
       button("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043E\u0442\u0447\u0451\u0442", showReportForm, "cab-button cab-primary", "plus")
     ), results);
     refresh();
-  }
-  function paintReportList(results, reports, selectReport, openSelected) {
-    results.replaceChildren();
-    const selected = reports.find((report) => report.id === selectedReport);
-    if (!reports.length) {
-      stopPreview();
-      results.append(frame(
-        query() ? "\u041E\u0442\u0447\u0451\u0442\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B" : "\u041E\u0442\u0447\u0451\u0442\u043E\u0432 \u043F\u043E\u043A\u0430 \u043D\u0435\u0442",
-        node2("p", "", query() ? "\u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0440\u043E\u0441." : "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 HTML \u0438\u043B\u0438 \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043E\u0442\u0447\u0451\u0442.")
-      ));
-      return;
-    }
-    const list = node2("div", "cab-report-list");
-    for (const report of reports) {
-      const entry = button(report.title, () => selectReport(report.id), "cab-report-entry", "reports");
-      entry.append(node2("small", "", date(report.createdAt)));
-      if (report.id === selectedReport) entry.setAttribute("aria-current", "true");
-      list.append(entry);
-    }
-    const preview = node2("div", "cab-report-preview");
-    if (selected) {
-      preview.setAttribute("aria-label", selected.title);
-      results.append(node2("div", "cab-reports-layout", list, node2("section", "cab-report-panel", node2("h2", "", selected.title), preview)));
-      if (openSelected || currentPreviewId === selected.id) showPreview(preview, selected);
-      else offerPreview(preview, selected);
-    } else {
-      stopPreview();
-      results.append(node2("div", "cab-reports-layout", list, node2("section", "cab-report-panel", node2("p", "cab-report-hint", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043E\u0442\u0447\u0451\u0442 \u0434\u043B\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430"))));
-    }
   }
   function paintHome() {
     const report = store.state.reports.find((item) => item.id === store.state.homeReportId);
@@ -2987,16 +2982,18 @@ function start(app, store, sdk) {
       )));
       return;
     }
-    const preview = node2("div", "cab-report-preview cab-home-preview");
-    preview.setAttribute("aria-label", report.title);
-    const open = button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0434\u0430\u0448\u0431\u043E\u0440\u0434", () => {
-      preview.replaceChildren();
-      showPreview(preview, report);
-    }, "cab-button cab-primary", "home");
-    const label = node2("div", "cab-home-label", node2("h2", "", report.title), node2("span", "", date(report.createdAt)));
-    body.append(node2("section", "cab-home", node2("div", "cab-home-header", label, open), preview));
-    if (currentPreviewId === report.id) showPreview(preview, report);
-    else stopPreview();
+    if (currentPreview && currentPreviewId === report.id) {
+      paintDocument(report);
+      return;
+    }
+    stopPreview();
+    body.append(node2(
+      "section",
+      "cab-empty",
+      node2("h2", "", report.title),
+      node2("p", "", date(report.createdAt)),
+      button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0434\u0430\u0448\u0431\u043E\u0440\u0434", () => paintDocument(report), "cab-button cab-primary", "home")
+    ));
   }
   function paintBody() {
     refreshCardResults = void 0;
@@ -3009,6 +3006,10 @@ function start(app, store, sdk) {
   }
   function paint() {
     if (!store.state.boards.some((board) => board.id === boardId)) boardId = store.state.boards[0]?.id ?? "";
+    if (selectedReport !== null && !store.state.reports.some((report) => report.id === selectedReport)) {
+      selectedReport = null;
+      stopPreview();
+    }
     paintToolbar();
     paintBody();
     syncTicket();
@@ -3198,7 +3199,9 @@ function start(app, store, sdk) {
     html.placeholder = "<h1>\u041E\u0442\u0447\u0451\u0442</h1>";
     openDialog("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C HTML-\u043E\u0442\u0447\u0451\u0442", node2("div", "cab-form", field2("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", title), field2("HTML", html)), "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C", async () => {
       const report = makeReport(title.value, html.value);
-      await mutate((draft) => draft.reports.push(report));
+      await store.save((draft) => draft.reports.push(report));
+      selectedReport = report.id;
+      paint();
     });
   }
   paint();

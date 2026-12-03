@@ -16,7 +16,7 @@ const pages = { home: 'Главная', board: 'Доска', cards: 'Карто�
 const symbols = {
   home: '◫', board: '▥', cards: '☷', reports: '▤', plus: '+', filter: '▽', search: '⌕',
   close: '×', more: '⋯', flag: '⚐', date: '▦', one: '◇', chat: '✦', move: '↔',
-  settings: '☷', check: '✓', category: '◇', chevron: '⌄',
+  back: '←', settings: '☷', check: '✓', category: '◇', chevron: '⌄',
 } as const;
 const pageIcons: Record<Page, Icon> = { home: 'home', board: 'board', cards: 'cards', reports: 'reports' };
 const stages = Object.keys(STATUSES) as Stage[];
@@ -315,7 +315,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     stopPreview();
     closeTicket(false);
     page = next;
-    selectedReport = null;
+    selectedReport = next === 'reports' && store.state.reports.length === 1 ? store.state.reports[0].id : null;
     searchQuery = '';
     filtersOpen = false;
     body.scrollTop = 0;
@@ -386,7 +386,10 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     const sections = node('nav', 'cab-nav');
     sections.setAttribute('aria-label', 'Разделы кабинета');
     for (const key of Object.keys(pages) as Page[]) {
-      const entry = button(pages[key], () => navigate(key), 'cab-nav-item', pageIcons[key]);
+      const reading = key === 'reports' && page === key && selectedReport !== null;
+      const entry = reading
+        ? button('Все отчёты', showReportLibrary, 'cab-nav-item', 'back')
+        : button(pages[key], () => navigate(key), 'cab-nav-item', pageIcons[key]);
       entry.dataset.page = key;
       if (page === key) entry.setAttribute('aria-current', 'page');
       sections.append(entry);
@@ -694,49 +697,57 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     results.append(node('div', 'cab-table-scroll', table));
   }
 
+  function showReportLibrary() {
+    const previous = selectedReport;
+    selectedReport = null;
+    stopPreview();
+    paint();
+    const entry = Array.from(body.querySelectorAll<HTMLButtonElement>('.cab-report-entry'))
+      .find(item => item.dataset.reportId === previous);
+    (entry ?? body.querySelector<HTMLInputElement>('input[type=search]'))?.focus();
+  }
+
+  function paintDocument(report: Workspace['reports'][number]) {
+    const documentView = node('section', 'cab-document');
+    documentView.setAttribute('aria-label', report.title);
+    body.replaceChildren(documentView);
+    body.scrollTop = 0;
+    showPreview(documentView, report);
+  }
+
   function paintReports() {
+    const selected = store.state.reports.find(report => report.id === selectedReport);
+    if (selected) {
+      paintDocument(selected);
+      return;
+    }
     const count = node('span', 'cab-count', '0');
     const results = node('div');
-    function refresh(openSelected = false) {
+    function refresh() {
       const term = query();
       const reports = store.state.reports.filter(report => !term || report.title.toLocaleLowerCase('ru').includes(term));
       count.textContent = String(reports.length);
-      paintReportList(results, reports, reportId => {
-        selectedReport = reportId;
-        refresh(true);
-      }, openSelected);
+      if (!reports.length) {
+        results.replaceChildren(frame(term ? 'Отчёты не найдены' : 'Отчётов пока нет',
+          node('p', '', term ? 'Попробуйте изменить запрос.' : 'Добавьте HTML или попросите секретаря подготовить отчёт.')));
+        return;
+      }
+      const list = node('div', 'cab-report-list');
+      for (const report of reports) {
+        const entry = button(report.title, () => {
+          selectedReport = report.id;
+          paint();
+          toolbar.querySelector<HTMLButtonElement>('[data-page="reports"]')?.focus();
+        }, 'cab-report-entry', 'reports');
+        entry.dataset.reportId = report.id;
+        entry.append(node('small', '', date(report.createdAt)));
+        list.append(entry);
+      }
+      results.replaceChildren(list);
     }
     body.append(heading('Отчёты', count, null, searchControl('Поиск по отчётам…', refresh),
       button('Добавить отчёт', showReportForm, 'cab-button cab-primary', 'plus')), results);
     refresh();
-  }
-
-  function paintReportList(results: HTMLElement, reports: Workspace['reports'], selectReport: (id: string) => void, openSelected: boolean) {
-    results.replaceChildren();
-    const selected = reports.find(report => report.id === selectedReport);
-    if (!reports.length) {
-      stopPreview();
-      results.append(frame(query() ? 'Отчёты не найдены' : 'Отчётов пока нет',
-        node('p', '', query() ? 'Попробуйте изменить запрос.' : 'Добавьте HTML или попросите секретаря подготовить отчёт.')));
-      return;
-    }
-    const list = node('div', 'cab-report-list');
-    for (const report of reports) {
-      const entry = button(report.title, () => selectReport(report.id), 'cab-report-entry', 'reports');
-      entry.append(node('small', '', date(report.createdAt)));
-      if (report.id === selectedReport) entry.setAttribute('aria-current', 'true');
-      list.append(entry);
-    }
-    const preview = node('div', 'cab-report-preview');
-    if (selected) {
-      preview.setAttribute('aria-label', selected.title);
-      results.append(node('div', 'cab-reports-layout', list, node('section', 'cab-report-panel', node('h2', '', selected.title), preview)));
-      if (openSelected || currentPreviewId === selected.id) showPreview(preview, selected);
-      else offerPreview(preview, selected);
-    } else {
-      stopPreview();
-      results.append(node('div', 'cab-reports-layout', list, node('section', 'cab-report-panel', node('p', 'cab-report-hint', 'Выберите отчёт для просмотра'))));
-    }
   }
 
   function paintHome() {
@@ -747,16 +758,13 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
         'Попросите секретаря собрать дашборд и примените его предложение. Последний подтверждённый дашборд появится здесь.')));
       return;
     }
-    const preview = node('div', 'cab-report-preview cab-home-preview');
-    preview.setAttribute('aria-label', report.title);
-    const open = button('Открыть дашборд', () => {
-      preview.replaceChildren();
-      showPreview(preview, report);
-    }, 'cab-button cab-primary', 'home');
-    const label = node('div', 'cab-home-label', node('h2', '', report.title), node('span', '', date(report.createdAt)));
-    body.append(node('section', 'cab-home', node('div', 'cab-home-header', label, open), preview));
-    if (currentPreviewId === report.id) showPreview(preview, report);
-    else stopPreview();
+    if (currentPreview && currentPreviewId === report.id) {
+      paintDocument(report);
+      return;
+    }
+    stopPreview();
+    body.append(node('section', 'cab-empty', node('h2', '', report.title), node('p', '', date(report.createdAt)),
+      button('Открыть дашборд', () => paintDocument(report), 'cab-button cab-primary', 'home')));
   }
 
   function paintBody() {
@@ -771,6 +779,10 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
 
   function paint() {
     if (!store.state.boards.some(board => board.id === boardId)) boardId = store.state.boards[0]?.id ?? '';
+    if (selectedReport !== null && !store.state.reports.some(report => report.id === selectedReport)) {
+      selectedReport = null;
+      stopPreview();
+    }
     paintToolbar();
     paintBody();
     syncTicket();
@@ -930,7 +942,9 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     html.placeholder = '<h1>Отчёт</h1>';
     openDialog('Добавить HTML-отчёт', node('div', 'cab-form', field('Название', title), field('HTML', html)), 'Добавить', async () => {
       const report = makeReport(title.value, html.value);
-      await mutate(draft => draft.reports.push(report));
+      await store.save(draft => draft.reports.push(report));
+      selectedReport = report.id;
+      paint();
     });
   }
 

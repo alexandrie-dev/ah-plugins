@@ -42,8 +42,8 @@ function mountFixture(mount) {
         }
         window.previews.push(input);
       },
-      resize() {},
-      close() {},
+      resize(bounds) { window.previewBounds = bounds; },
+      close() { window.previewBounds = null; },
     },
   });
 }
@@ -174,14 +174,49 @@ test('filtered keyboard moves use the full column order for insertion', async t 
   assert.deepEqual((await saved(page)).cards.map(card => card.id), ['a', 'b', 'c']);
 });
 
-test('report preview below the fold remains openable in a narrow window', async t => {
-  const reports=Array.from({length:24},(_,i)=>({id:'r'+i,title:'Отчёт '+i,html:'<p>'+i+'</p>',createdAt:'2026-01-01'}));
-  const page=await open(t,{width:480,state:{...initial,reports}});
-  await tab(page,'reports').click();
-  await page.locator('.cab-report-entry').first().click();
-  if (!await page.evaluate(() => previews.length)) await button(page,'Открыть отчёт').click();
-  await page.waitForFunction(() => previews.length>0);
-  assert.equal(await page.evaluate(() => previews.at(-1).html),reports[0].html);
+async function assertDocumentFillsPage(page) {
+  await page.waitForFunction(() => {
+    const bounds = window.previewBounds;
+    const top = document.querySelector('.cab-toolbar').getBoundingClientRect().bottom;
+    return bounds && bounds.x === 0 && Math.abs(bounds.y - top) < 1
+      && bounds.width === innerWidth && Math.abs(bounds.y + bounds.height - innerHeight) < 1;
+  });
+  assert.equal(await page.getByRole('searchbox').count(), 0);
+}
+
+test('open a report from search, resize the document and return to the same entry', async t => {
+  const reports = Array.from({length:24}, (_,i) => ({id:'r'+i,title:'Отчёт '+i,html:'<p>'+i+'</p>',createdAt:'2026-01-01'}));
+  const page = await open(t, {width:480,state:{...initial,reports}});
+  await tab(page, 'reports').click();
+  await page.getByRole('searchbox').fill('Отчёт 2');
+  const entry = page.getByRole('button', {name:/Отчёт 23/});
+  await entry.focus();
+  await page.keyboard.press('Enter');
+  await assertDocumentFillsPage(page);
+  assert.equal(await page.evaluate(() => previews.at(-1).html), reports[23].html);
+  await page.setViewportSize({width:1320,height:610});
+  await assertDocumentFillsPage(page);
+  await button(page, 'Все отчёты').click();
+  assert.ok(await entry.evaluate(node => document.activeElement === node));
+  assert.equal(await page.getByRole('searchbox').inputValue(), 'Отчёт 2');
+  assert.equal(await page.evaluate(() => window.previewBounds), null);
+});
+
+test('open the sole report on entry and display a newly added report', async t => {
+  const report = {id:'r',title:'Стратегия',html:'<h1>Стратегия</h1>',createdAt:'2026-01-01'};
+  const page = await open(t, {state:{...initial,reports:[report]}});
+  await tab(page, 'reports').click();
+  await assertDocumentFillsPage(page);
+  assert.equal(await page.evaluate(() => previews.at(-1).html), report.html);
+  await button(page, 'Все отчёты').click();
+  await button(page, 'Добавить отчёт').click();
+  await page.getByLabel('Название', {exact:true}).fill('План');
+  await page.getByLabel('HTML', {exact:true}).fill('<p>Шаг 1</p>');
+  await button(page, 'Добавить').click();
+  await assertDocumentFillsPage(page);
+  assert.equal(await page.evaluate(() => previews.at(-1).html), '<p>Шаг 1</p>');
+  await tab(page, 'board').click();
+  assert.equal(await page.evaluate(() => window.previewBounds), null);
 });
 
 test('keyboard moves retain focus for successive moves', async t => {
