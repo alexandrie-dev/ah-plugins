@@ -1,15 +1,17 @@
 {
   "name": "cabinet",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "type": "module",
   "scripts": {
     "typecheck": "tsc --project tsconfig.json",
     "build": "npm run typecheck && esbuild src/ui.ts --bundle --format=esm --platform=browser --target=es2022 --loader:.css=text --loader:.webp=dataurl --outfile=dist/ui.js && node scripts/update-digest.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
     "check:bundle": "node scripts/update-digest.mjs --check"
   },
   "devDependencies": {
     "esbuild": "0.25.12",
+    "playwright-core": "1.65.0",
     "typescript": "5.9.3"
   }
 }

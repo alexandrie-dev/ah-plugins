@@ -76,6 +76,8 @@ export interface WorkspaceStorage {
 
 export interface WorkspaceStore {
   readonly state: Workspace;
+  readonly revision: string | null;
+  reload(): Promise<void>;
   save(update: (draft: Workspace) => void): Promise<Workspace>;
 }
 
@@ -104,6 +106,15 @@ export function createId(): string {
 
 export function emptyWorkspace(): Workspace {
   return { formatVersion: 1, boards: [{ id: 'main', title: 'Продукт' }], cards: [], reports: [] };
+}
+
+export function validateBoardTitle(boards: Board[], title: string, id?: string): string {
+  const name = title.trim();
+  if (!validText(name, 200)) throw new Error('Укажите название доски до 200 символов.');
+  if (boards.some(board => board.id !== id && board.title.trim().toLocaleLowerCase('ru') === name.toLocaleLowerCase('ru'))) {
+    throw new Error(`Доска «${name}» уже есть.`);
+  }
+  return name;
 }
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -244,10 +255,24 @@ export async function loadWorkspace(storage: WorkspaceStorage | undefined): Prom
   let { revision, data } = await storage.load();
   let state = data === null ? emptyWorkspace() : parseWorkspace(data);
   let pending = Promise.resolve();
+  function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = pending.then(operation);
+    pending = result.then(() => {}, () => {});
+    return result;
+  }
   return {
     get state() { return state; },
+    get revision() { return revision; },
+    reload() {
+      return enqueue(async () => {
+        const latest = await storage.load();
+        const checked = latest.data === null ? emptyWorkspace() : parseWorkspace(latest.data);
+        state = checked;
+        revision = latest.revision;
+      });
+    },
     save(update) {
-      const result = pending.then(async () => {
+      return enqueue(async () => {
         const draft = structuredClone(state);
         update(draft);
         const payload = JSON.stringify(draft);
@@ -256,8 +281,6 @@ export async function loadWorkspace(storage: WorkspaceStorage | undefined): Prom
         state = checked;
         return state;
       });
-      pending = result.then(() => {}, () => {});
-      return result;
     },
   };
 }

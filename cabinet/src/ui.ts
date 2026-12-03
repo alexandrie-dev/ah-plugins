@@ -1,7 +1,8 @@
+import { createSelect } from './select.js';
 import { connectSecretaryChat, type WorkspaceSdk } from './secretary-chat.js';
 import { createTicketPanel } from './ticket.js';
 import {
-  createId, loadWorkspace, makeReport, moveCard, PRIORITIES, STATUSES,
+  createId, loadWorkspace, makeReport, moveCard, PRIORITIES, STATUSES, validateBoardTitle,
   type Board, type Card, type Priority, type Stage, type Workspace, type WorkspaceStore,
 } from './workspace.js';
 import staircase from './staircase.webp';
@@ -52,14 +53,8 @@ function iconButton(label: string, glyph: Icon, action: (event: MouseEvent) => v
 }
 
 function select(name: string, options: [string, string][], value: string) {
-  const element = node('select', 'cab-input');
+  const element = createSelect(options, value, 'cab-input');
   element.name = name;
-  for (const [key, label] of options) {
-    const option = node('option', '', label);
-    option.value = key;
-    element.append(option);
-  }
-  element.value = value;
   return element;
 }
 
@@ -80,6 +75,7 @@ function textarea(name: string, value = '', rows = 4) {
 }
 
 function field(label: string, control: HTMLElement) {
+  if (control.getAttribute('role') === 'combobox') control.setAttribute('aria-label', label);
   return node('label', 'cab-field', node('span', 'cab-field-label', label), control);
 }
 
@@ -139,10 +135,13 @@ export function mount(root: HTMLElement, sdk?: WorkspaceSdk): void {
   const style = node('style', '', styles);
   const app = node('div', 'cab-app');
   root.replaceChildren(style, app);
-  app.append(node('div', 'cab-loading', 'Открываем кабинет…'));
-  void loadWorkspace(sdk?.storage).then(store => start(app, store, sdk)).catch(error => {
-    app.replaceChildren(node('div', 'cab-loading', message(error)));
-  });
+  function load() {
+    app.replaceChildren(node('div', 'cab-loading', 'Открываем кабинет…'));
+    void loadWorkspace(sdk?.storage).then(store => start(app, store, sdk)).catch(error => {
+      app.replaceChildren(node('div', 'cab-loading', node('p', '', message(error)), button('Повторить', load)));
+    });
+  }
+  load();
 }
 
 function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
@@ -172,7 +171,13 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     }
   });
 
-  const secretary = connectSecretaryChat(sdk, () => store.state, () => ({ page, boardId, cardId: activeCard }));
+  const secretary = connectSecretaryChat(sdk, store, () => {
+    const card = store.state.cards.find(item => item.id === activeCard);
+    return {
+      page, boardId: card ? card.boardId : page === 'board' ? boardId : null, cardId: card?.id,
+      reportId: page === 'home' ? store.state.homeReportId : page === 'reports' ? selectedReport ?? undefined : undefined,
+    };
+  });
   const reportApi = sdk?.reportPreview;
   let currentPreview: HTMLElement | null = null;
   let currentPreviewId = '';
@@ -185,11 +190,12 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   function previewBounds() {
     const rectangle = currentPreview?.getBoundingClientRect();
     if (!rectangle) return null;
-    const x = Math.max(0, rectangle.left);
+    const content = body.getBoundingClientRect();
+    const x = Math.max(0, rectangle.left, content.left);
     const headingBottom = body.querySelector('.cab-heading')?.getBoundingClientRect().bottom ?? 0;
-    const y = Math.max(0, rectangle.top, headingBottom, body.getBoundingClientRect().top);
-    const right = Math.min(window.innerWidth, rectangle.right);
-    const bottom = Math.min(window.innerHeight, body.getBoundingClientRect().bottom, rectangle.bottom);
+    const y = Math.max(0, rectangle.top, headingBottom, content.top);
+    const right = Math.min(window.innerWidth, rectangle.right, content.right);
+    const bottom = Math.min(window.innerHeight, content.bottom, rectangle.bottom);
     return right - x > 10 && bottom - y > 10 ? { x, y, width: right - x, height: bottom - y } : null;
   }
 
@@ -226,6 +232,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     const bounds = previewBounds();
     if (!bounds) {
       stopPreview();
+      offerPreview(element, report);
       return;
     }
     void reportApi.open({ html: report.html, bounds }).then(() => {
@@ -234,8 +241,40 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       if (request !== previewRequest) return;
       const failedPreview = currentPreview;
       stopPreview();
-      failedPreview?.append(node('p', '', message(error)));
+      if (failedPreview) {
+        offerPreview(failedPreview, report);
+        failedPreview.prepend(node('p', '', message(error)));
+      }
     });
+  }
+
+  function offerPreview(element: HTMLElement, report: Workspace['reports'][number]) {
+    element.replaceChildren(button('Открыть отчёт', () => {
+      element.replaceChildren();
+      showPreview(element, report);
+    }));
+  }
+
+  function showFailure(container: HTMLElement, error: unknown) {
+    if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'conflict') {
+      container.textContent = message(error);
+      return;
+    }
+    const text = node('span', '', 'Кабинет изменился в другом окне. При загрузке несохранённый черновик будет закрыт.');
+    const reload = button('Загрузить актуальные данные', async () => {
+      reload.disabled = true;
+      try {
+        await store.reload();
+        activeDialog?.close();
+        closeTicket(false);
+        alerts.replaceChildren();
+        paint();
+      } catch (failure) {
+        text.textContent = message(failure);
+        reload.disabled = false;
+      }
+    });
+    container.replaceChildren(text, reload);
   }
 
   function notify(text: string, error = false) {
@@ -248,8 +287,18 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     return store.save(update).then(() => paint());
   }
 
-  function move(id: string, destination: string | null, stage: Stage, beforeId?: string) {
-    return mutate(draft => moveCard(draft, id, destination, stage, beforeId)).catch(error => notify(message(error), true));
+  async function move(id: string, destination: string | null, stage: Stage, beforeId?: string, trigger?: HTMLElement) {
+    try {
+      await store.save(draft => moveCard(draft, id, destination, stage, beforeId));
+      const restoreFocus = trigger && document.activeElement === trigger;
+      paint();
+      if (restoreFocus) body.querySelector<HTMLElement>(`[data-card="${id}"] .cab-card-title`)?.focus();
+    } catch (error) {
+      const item = node('div', 'cab-toast cab-toast-error');
+      showFailure(item, error);
+      alerts.replaceChildren(item);
+      if (!item.querySelector('button')) window.setTimeout(() => item.remove(), 4500);
+    }
   }
 
   function navigate(next: Page) {
@@ -286,12 +335,13 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   }
 
   function showTicket(card: Card) {
-    if (activeCard === card.id && activeTicketSnapshot === card) return;
+    if (activeCard === card.id) return;
     activeCard = card.id;
     activeTicketSnapshot = card;
     const ticket = createTicketPanel({
       card,
-      boards: store.state.boards,
+      boards: () => store.state.boards,
+      showFailure,
       close: () => closeTicket(),
       async commit(update) {
         const saved = await store.save(draft => {
@@ -309,8 +359,8 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
         });
         const current = saved.cards.find(item => item.id === card.id);
         if (!current) throw new Error('Карточка больше не существует.');
-        if (activeCard === card.id) activeTicketSnapshot = current;
-        if (page === 'board' || page === 'cards') paintBody();
+        if (ticketRail.firstElementChild === ticket) activeTicketSnapshot = current;
+        paint();
         return current;
       },
     });
@@ -447,6 +497,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       boardId = boardSelect.value;
       body.scrollTop = 0;
       paintBody();
+      body.querySelector<HTMLElement>('.cab-board-selector [role=combobox]')?.focus();
     };
     const selector = node('div', 'cab-board-selector', boardSelect, icon('chevron'));
     const management = node('details', 'cab-board-settings');
@@ -565,15 +616,15 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
         const to = stages[from + (event.key === 'ArrowRight' ? 1 : -1)];
         if (!to) return;
         event.preventDefault();
-        void move(card.id, board, to);
+        void move(card.id, board, to, undefined, headline);
       }
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-        const siblings = store.state.cards.filter(item => item.boardId === board && item.stage === card.stage);
+        const siblings = filteredCards(store.state.cards.filter(item => item.boardId === board && item.stage === card.stage));
         const index = siblings.findIndex(item => item.id === card.id);
         const before = event.key === 'ArrowUp' ? siblings[index - 1] : siblings[index + 2];
         if (event.key === 'ArrowUp' ? index <= 0 : index === siblings.length - 1) return;
         event.preventDefault();
-        void move(card.id, board, card.stage, before?.id);
+        void move(card.id, board, card.stage, before?.id, headline);
       }
     };
     return element;
@@ -662,10 +713,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       preview.setAttribute('aria-label', selected.title);
       results.append(node('div', 'cab-reports-layout', list, node('section', 'cab-report-panel', node('h2', '', selected.title), preview)));
       if (openSelected || currentPreviewId === selected.id) showPreview(preview, selected);
-      else preview.append(button('Открыть отчёт', () => {
-        preview.replaceChildren();
-        showPreview(preview, selected);
-      }));
+      else offerPreview(preview, selected);
     } else {
       stopPreview();
       results.append(node('div', 'cab-reports-layout', list, node('section', 'cab-report-panel', node('p', 'cab-report-hint', 'Выберите отчёт для просмотра'))));
@@ -734,7 +782,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
         await save();
         close();
       } catch (failure) {
-        error.textContent = message(failure);
+        showFailure(error, failure);
       } finally {
         busy = false;
         commit.disabled = false;
@@ -765,12 +813,13 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   function showBoard(board?: Board) {
     const title = input('title', board?.title ?? '');
     title.placeholder = 'Название доски';
+    title.maxLength = 200;
     title.autofocus = true;
     openDialog(board ? 'Название доски' : 'Новая доска', node('div', 'cab-form', field('Название', title)), board ? 'Сохранить' : 'Создать', async () => {
-      const text = title.value.trim();
-      if (!text) throw new Error('Введите название доски.');
+      const name = title.value;
       const id = board?.id ?? createId();
       await store.save(draft => {
+        const text = validateBoardTitle(draft.boards, name, id);
         const existing = draft.boards.find(item => item.id === id);
         if (existing) existing.title = text;
         else draft.boards.push({ id, title: text });
@@ -790,8 +839,10 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     }
     const title = input('title');
     title.placeholder = 'Название карточки';
+    title.maxLength = 200;
     title.autofocus = true;
     const description = textarea('description');
+    description.maxLength = 32_000;
     const category = input('category');
     category.maxLength = 64;
     const progress = input('progress', '', 'number');
@@ -834,7 +885,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       const matches = store.state.cards.filter(item => item.id !== card.id
         && item.boardId === (board.value || null) && item.stage === stage.value);
       const options: [string, string][] = [['', 'В конец колонки'], ...matches.map((item): [string, string] => [item.id, 'Перед «' + item.title + '»'])];
-      before.replaceChildren(...select('temp', options, '').options);
+      before.setOptions(options, '');
     }
     board.onchange = stage.onchange = updatePositions;
     updatePositions();
@@ -849,6 +900,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   function showReportForm() {
     const title = input('title');
     title.placeholder = 'Название отчёта';
+    title.maxLength = 200;
     title.autofocus = true;
     const html = textarea('html', '', 9);
     html.classList.add('cab-html-input');

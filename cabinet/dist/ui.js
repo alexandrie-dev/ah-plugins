@@ -1,3 +1,147 @@
+// src/select.ts
+var nextId = 0;
+function createSelect(choices, value, className) {
+  const button2 = document.createElement("button");
+  button2.type = "button";
+  button2.className = className + " cab-select";
+  button2.setAttribute("role", "combobox");
+  button2.setAttribute("aria-haspopup", "listbox");
+  button2.setAttribute("aria-expanded", "false");
+  const list = document.createElement("div");
+  list.className = "cab-select-list";
+  list.id = "cab-options-" + ++nextId;
+  list.popover = "auto";
+  list.setAttribute("role", "listbox");
+  let active = 0;
+  let pressedOpen = false;
+  let prefix = "";
+  let lastTyped = 0;
+  function setValue(next) {
+    const selected = choices.find(([key]) => key === next) ?? choices[0];
+    button2.value = selected?.[0] ?? "";
+    button2.textContent = selected?.[1] ?? "";
+  }
+  function setOptions(options, selected) {
+    if (list.matches(":popover-open")) list.hidePopover();
+    choices = options;
+    setValue(selected);
+  }
+  function highlight(index) {
+    active = Math.max(0, Math.min(choices.length - 1, index));
+    for (const [i, option2] of Array.from(list.children).entries()) {
+      option2.classList.toggle("cab-option-active", i === active);
+    }
+    const option = list.children[active];
+    if (option) {
+      button2.setAttribute("aria-activedescendant", option.id);
+      option.scrollIntoView({ block: "nearest" });
+    }
+  }
+  function choose(index) {
+    const next = choices[index]?.[0];
+    list.hidePopover();
+    if (next === void 0 || next === button2.value) return;
+    setValue(next);
+    button2.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function position() {
+    const bounds = button2.getBoundingClientRect();
+    const below = window.innerHeight - bounds.bottom - 6;
+    const above = bounds.top - 6;
+    const upward = below < Math.min(240, choices.length * 34 + 10) && above > below;
+    list.style.width = Math.min(Math.max(144, bounds.width), window.innerWidth - 8) + "px";
+    list.style.left = Math.max(4, Math.min(bounds.left, window.innerWidth - parseFloat(list.style.width) - 4)) + "px";
+    list.style.top = upward ? "auto" : bounds.bottom + 3 + "px";
+    list.style.bottom = upward ? window.innerHeight - bounds.top + 3 + "px" : "auto";
+    list.style.maxHeight = Math.max(0, Math.min(300, upward ? above : below)) + "px";
+  }
+  function closeOnScroll(event) {
+    if (!(event.target instanceof Node && list.contains(event.target))) list.hidePopover();
+  }
+  const observer = new MutationObserver(() => {
+    if (!button2.isConnected && list.matches(":popover-open")) list.hidePopover();
+  });
+  function close() {
+    observer.disconnect();
+    window.removeEventListener("resize", position);
+    window.removeEventListener("scroll", closeOnScroll, true);
+    button2.setAttribute("aria-expanded", "false");
+    button2.removeAttribute("aria-activedescendant");
+    button2.removeAttribute("aria-controls");
+    list.remove();
+  }
+  list.addEventListener("toggle", () => {
+    if (!list.matches(":popover-open")) close();
+  });
+  function open() {
+    if (!choices.length || list.matches(":popover-open")) return;
+    const parent = button2.closest("dialog, .cab-app");
+    if (!parent) return;
+    parent.append(list);
+    list.setAttribute("aria-label", button2.getAttribute("aria-label") ?? button2.labels?.[0]?.textContent ?? "");
+    list.replaceChildren(...choices.map(([key, label], index) => {
+      const option = document.createElement("div");
+      option.id = list.id + "-" + index;
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-selected", String(key === button2.value));
+      option.textContent = label;
+      option.onpointerdown = (event) => event.preventDefault();
+      option.onclick = () => choose(index);
+      return option;
+    }));
+    position();
+    list.showPopover();
+    button2.focus({ preventScroll: true });
+    button2.setAttribute("aria-expanded", "true");
+    button2.setAttribute("aria-controls", list.id);
+    highlight(choices.findIndex(([key]) => key === button2.value));
+    observer.observe(parent, { childList: true, subtree: true });
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", closeOnScroll, true);
+  }
+  button2.onpointerdown = () => {
+    pressedOpen = list.matches(":popover-open");
+  };
+  button2.onclick = (event) => {
+    event.preventDefault();
+    if (list.matches(":popover-open")) list.hidePopover();
+    else if (!event.detail || !pressedOpen) open();
+    pressedOpen = false;
+  };
+  button2.onkeydown = (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const shown = list.matches(":popover-open");
+    if (event.key === "Tab") {
+      if (shown) list.hidePopover();
+      return;
+    }
+    if (event.key === "Escape") {
+      if (!shown) return;
+      list.hidePopover();
+    } else if (event.key === "Enter" || event.key === " ") {
+      if (shown) choose(active);
+      else open();
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      if (!shown) open();
+      if (event.key === "Home") highlight(0);
+      if (event.key === "End") highlight(choices.length - 1);
+      if (shown && event.key === "ArrowDown") highlight(active + 1);
+      if (shown && event.key === "ArrowUp") highlight(active - 1);
+    } else if (event.key.length === 1 && !event.isComposing) {
+      if (!shown) open();
+      const now = performance.now();
+      prefix = (now - lastTyped < 600 ? prefix : "") + event.key.toLocaleLowerCase("ru");
+      lastTyped = now;
+      const match = choices.findIndex(([, name]) => name.toLocaleLowerCase("ru").startsWith(prefix));
+      if (match >= 0) highlight(match);
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  setValue(value);
+  return Object.assign(button2, { setOptions, setValue });
+}
+
 // src/dashboard-theme.css
 var dashboard_theme_default = ':root {\n  color-scheme: dark;\n  --canvas: #0f0e10;\n  --ink: #f6f3f5;\n  --muted: #b9b1b7;\n  --line: #fff1f51b;\n  --rose: #f782ab;\n  --rose-strong: #ffadd0;\n  --positive: #a9dda9;\n  --negative: #ffaba7;\n  --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;\n}\n\n*, *::before, *::after { box-sizing: border-box; }\nbody {\n  margin: 0;\n  min-width: 240px;\n  min-height: 100vh;\n  background: radial-gradient(ellipse at 36% 0%, #33242c45, transparent 54%), var(--canvas);\n  color: var(--ink);\n  font: 14px/1.45 var(--font);\n}\n\nh1, h2, p, dl, dd, ul { margin: 0; }\nh1, h2, p, dt, dd, span, strong { overflow-wrap: anywhere; }\nul { list-style: none; padding: 0; }\nh2 { font-size: 16px; font-weight: 670; line-height: 1.25; letter-spacing: -.022em; }\n\n.dashboard {\n  width: min(1510px, 100%);\n  margin: 0 auto;\n  padding: clamp(18px, 2.65vw, 38px);\n  display: grid;\n  gap: 18px;\n}\n.heading {\n  display: flex;\n  justify-content: space-between;\n  align-items: flex-start;\n  flex-wrap: wrap;\n  gap: 12px 24px;\n  padding-bottom: 4px;\n}\n.heading h1 { font-size: clamp(26px, 3.3vw, 40px); font-weight: 665; line-height: 1.13; letter-spacing: -.043em; }\n.heading h1 + p { margin-top: 5px; color: var(--muted); }\n.heading .period {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 12px;\n  border: 1px solid var(--line);\n  border-radius: 10px;\n  color: var(--ink);\n  background: #ffffff06;\n  font-size: 12px;\n}\n.period .icon {\n  flex-basis: auto;\n  width: auto;\n  height: auto;\n  background: none;\n  border: 0;\n  font-size: 14px;\n  color: #eee5eb;\n}\n\n.panel {\n  min-width: 0;\n  padding: 19px 21px;\n  border: 1px solid var(--line);\n  border-radius: 16px;\n  background: linear-gradient(142deg, #ffffff08, #ffffff01), #151315;\n  box-shadow: inset 0 1px #ffffff04, 0 5px 22px #0002;\n}\n\n.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px; }\n.metric { display: flex; align-items: flex-start; gap: 14px; min-height: 105px; padding: 13px 15px; }\n.metric-featured {\n  border-color: #f782abcc;\n  background: radial-gradient(ellipse at 25% 10%, #ff76aa29, transparent 82%), linear-gradient(154deg, #2d2029, #161318);\n  box-shadow: inset 0 0 20px #ff76aa17, 0 0 18px #e3568a27;\n}\n.icon {\n  flex: 0 0 34px;\n  display: inline-grid;\n  place-items: center;\n  width: 34px;\n  height: 34px;\n  background: #ffffff07;\n  border: 1px solid #ffffff07;\n  border-radius: 50%;\n  color: #eee6ec;\n  font-size: 18px;\n  font-weight: 600;\n  line-height: 1;\n}\n.metric .icon { width: 42px; height: 42px; flex-basis: 42px; font-size: 22px; }\n.metric-featured .icon { color: var(--rose-strong); background: #ff80ad17; border-color: #ff80ad12; }\n.metric-copy { flex: 1; min-width: 0; padding-top: 2px; }\n.metric dt { margin-bottom: 4px; color: #e0d8de; font-size: 13px; }\n.metric strong { display: block; font-size: clamp(20px, 2.3vw, 29px); font-weight: 680; line-height: 1.15; letter-spacing: -.026em; }\n.delta { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }\n.delta.up { color: var(--positive); }\n.delta.down { color: var(--negative); }\n.metric progress { display: block; margin-top: 10px; height: 10px; }\n\n.main-panels { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; }\n.main-panels > :only-child { grid-column: 1 / -1; }\n.trend { min-height: 249px; }\n.trend-value { margin-top: 8px; font-size: clamp(22px, 2.8vw, 32px); font-weight: 670; letter-spacing: -.045em; line-height: 1.1; }\n.trend-detail { margin-top: 5px; color: var(--muted); font-size: 12px; }\n.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; margin-top: 17px; }\n.chart-scale { height: 133px; margin-top: -7px; display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 11px; }\n.chart-plot { min-width: 0; }\n.chart-plot svg {\n  display: block;\n  width: 100%;\n  height: 123px;\n  overflow: visible;\n  border-bottom: 1px solid #fff2f417;\n  background: linear-gradient(to bottom, #ffffff0b 1px, transparent 1px) 0 0 / 100% var(--grid-step);\n}\n.chart-area { fill: url(#area); }\n.chart-line { fill: none; stroke: var(--rose); stroke-width: 2.1; stroke-linecap: round; }\n.chart-point { fill: var(--rose); opacity: .62; }\n.chart-last { fill: #ffa0c4; filter: drop-shadow(0 0 6px #ff75b0aa); }\n.chart-labels { display: flex; justify-content: space-between; gap: 3px; margin-top: 6px; color: var(--muted); font-size: 11px; }\n.chart-labels span { min-width: 0; text-align: center; }\n.chart-labels span:first-child { text-align: left; }\n.chart-labels span:last-child { text-align: right; }\n\n.companion { display: grid; align-items: center; grid-template-columns: minmax(74px, 1fr) minmax(0, 1.05fr); gap: 17px; min-height: 205px; }\n.companion-copy { min-width: 0; }\n.companion-visual { display: grid; place-items: center; position: relative; min-height: 155px; isolation: isolate; }\n.companion-visual > span {\n  position: relative;\n  width: min(145px, 86%);\n  aspect-ratio: 1;\n  border-radius: 50%;\n  background:\n    radial-gradient(circle at 67% 33%, #ff94ba 0 1.4%, #f07ba46b 2%, transparent 10%),\n    radial-gradient(circle at 24% 54%, #ff98bc 0 1%, #dc669978 2%, transparent 7%),\n    radial-gradient(circle at 64% 69%, #ffd3e1 0 1.15%, #e983af9a 2%, transparent 10%),\n    radial-gradient(circle, #edbbd062 1px, transparent 1.3px) 0 0 / 4.5px 4.5px,\n    radial-gradient(circle at 34% 23%, #50404b 0%, #1c1a20 55%, #121114 80%);\n  box-shadow: inset -20px -21px 30px #050306bd, inset 6px 5px 24px #eed2df17, inset 0 0 0 1px #fff0f33b, 0 15px 17px #0006;\n}\n.companion-visual::before {\n  content: "";\n  position: absolute;\n  z-index: 1;\n  width: min(182px, 100%);\n  aspect-ratio: 3.05;\n  transform: rotate(-22deg);\n  border: 1px solid #ffacc741;\n  border-radius: 50%;\n}\n.companion-visual::after {\n  content: "";\n  position: absolute;\n  z-index: -1;\n  width: min(151px, 90%);\n  height: 18px;\n  bottom: calc(50% - min(75px, 38%));\n  border-radius: 50%;\n  background: #2c202a;\n  border-bottom: 1px solid #ff7fad70;\n  box-shadow: 0 5px 12px #c24f8135;\n}\n.measurements { margin-top: 12px; }\n.measurements div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #ffffff0b; }\n.measurements div:last-child { border-bottom: 0; }\n.measurements dt { min-width: 0; color: var(--muted); font-size: 12px; }\n.measurements dd { min-width: 0; text-align: right; font-size: 14px; font-weight: 670; }\n\n.detail-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }\n.detail-panels article { display: flex; min-height: 190px; flex-direction: column; }\n.bar-chart { display: grid; grid-template-columns: repeat(var(--bar-count), minmax(0, 1fr)); align-items: start; gap: 8px; flex: 1; margin-top: 15px; }\n.bar-item { display: grid; gap: 3px; min-width: 0; text-align: center; }\n.bar-track { display: flex; align-items: end; justify-content: center; height: 105px; padding: 7px 3px 0; border-bottom: 1px solid #ffffff14; }\n.bar-track i {\n  width: 74%;\n  min-width: 8px;\n  max-width: 62px;\n  border-radius: 6px 6px 2px 2px;\n  background: linear-gradient(97deg, #3f3941, #ada5b17a 13%, #4b434b91 46%, #302c32 76%), #3f3941;\n  border-top: 1px solid #bcb3bfaa;\n  box-shadow: inset 0 5px 6px #d4c7d344, 3px 0 9px #0005;\n}\n.bar-item:last-child .bar-track i { background: linear-gradient(95deg, #59313f, #f78fb58f 13%, #ae5d766b 48%, #472c39 82%), #683b4f; border-color: #ffb5d7; box-shadow: inset 0 6px 10px #ed8caf99, 0 0 13px #f17ca441; }\n.bar-item strong { margin-top: 4px; font-size: 11px; font-weight: 640; }\n.bar-item span { color: var(--muted); font-size: 11px; }\n\nprogress {\n  display: block;\n  appearance: none;\n  -webkit-appearance: none;\n  border: 0;\n  border-radius: 999px;\n  overflow: hidden;\n  width: 100%;\n  height: 8px;\n  background: #ffffff16;\n  color: var(--rose);\n}\nprogress::-webkit-progress-bar { background: #ffffff16; border-radius: 999px; }\nprogress::-webkit-progress-value { background: linear-gradient(90deg, #ea729b, #ff9bbf); border-radius: 999px; }\nprogress::-moz-progress-bar { background: linear-gradient(90deg, #ea729b, #ff9bbf); border-radius: 999px; }\n.progress-list, .notes-list { margin-top: 9px; }\n.progress-list li, .notes-list li { min-width: 0; align-items: center; gap: 8px; min-height: 41px; padding: 5px 0; border-bottom: 1px solid #ffffff0b; }\n.progress-list li:last-child, .notes-list li:last-child { border-bottom: 0; }\n.progress-list li { display: grid; grid-template-columns: 28px minmax(0, 1.5fr) minmax(28px, 1fr) auto; }\n.progress-list .icon, .notes-list .icon { width: 28px; height: 28px; flex-basis: 28px; font-size: 14px; }\n.progress-list span:not(.icon), .progress-list strong, .notes-list strong, .updates strong { font-size: 12px; font-weight: 600; }\n.progress-list strong { min-width: 27px; text-align: right; font-variant-numeric: tabular-nums; }\n.notes-list li { display: flex; }\n.notes-list li:first-child { margin: 0 -8px; padding: 5px 8px; background: #ff7ca317; border: 0; border-radius: 8px; }\n.notes-list li:first-child .icon { color: var(--rose); }\n.notes-list p, .updates p { color: var(--muted); font-size: 11px; }\n\n.updates { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; }\n.updates h2 { display: flex; align-items: center; gap: 7px; font-size: 15px; }\n.updates h2 .icon { width: 27px; height: 27px; flex-basis: 27px; font-size: 15px; }\n.updates ul { flex: 1 1 415px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr)); gap: 8px; }\n.updates li { display: flex; align-items: flex-start; gap: 7px; min-width: 0; padding-left: 10px; border-left: 1px solid var(--line); }\n.updates li .icon { width: 23px; height: 23px; flex-basis: 23px; font-size: 12px; }\n\n@media (min-width: 1000px) and (max-height: 765px) {\n  .dashboard { padding: 12px 24px; gap: 10px; }\n  .heading { padding-bottom: 0; }\n  .heading h1 { font-size: 31px; }\n  .metrics, .main-panels, .detail-panels { gap: 13px; }\n  .panel { padding: 11px 16px; }\n  .metric { min-height: 87px; padding: 10px 13px; }\n  .metric .icon { width: 36px; height: 36px; flex-basis: 36px; font-size: 19px; }\n  .metric strong { font-size: 25px; }\n  .metric progress { margin-top: 7px; }\n  .trend, .companion { min-height: 0; }\n  .trend-value { font-size: 26px; margin-top: 5px; }\n  .chart { margin-top: 11px; }\n  .chart-scale { height: 95px; }\n  .chart-plot svg { height: 85px; }\n  .companion-visual { min-height: 141px; }\n  .companion-visual > span { width: min(128px, 86%); }\n  .detail-panels article { min-height: 0; }\n  .bar-chart { margin-top: 8px; }\n  .bar-track { height: 74px; }\n  .progress-list li, .notes-list li { min-height: 34px; padding-block: 3px; }\n  .progress-list .icon, .notes-list .icon { width: 24px; height: 24px; flex-basis: 24px; }\n  .notes-list li:first-child { padding-block: 3px; }\n  .updates { padding-block: 8px; }\n}\n\n@media (max-width: 850px) {\n  .main-panels { grid-template-columns: minmax(0, 1fr); }\n  .companion { grid-template-columns: minmax(85px, .6fr) minmax(0, 1fr); }\n}\n@media (max-width: 540px) {\n  .dashboard { gap: 12px; padding: 14px; }\n  .metrics, .main-panels, .detail-panels { gap: 11px; }\n  .metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }\n  .panel { padding: 13px; border-radius: 12px; }\n  .metric { gap: 8px; }\n  .metric .icon { width: 28px; height: 28px; flex-basis: 28px; font-size: 15px; }\n  .chart { gap: 7px; }\n  .chart-labels-dense > span:nth-child(even):not(:last-child) { visibility: hidden; }\n  .chart-scale, .chart-labels { font-size: 10px; }\n  .updates li { padding-left: 0; border: 0; }\n}\n';
 
@@ -151,20 +295,22 @@ function trendChart(chart) {
     const middle = (before.x + point.x) / 2;
     path += ` C ${middle} ${before.y}, ${middle} ${point.y}, ${point.x} ${point.y}`;
   }
+  const tickLabels = ticks.map((value) => numberFormat.format(value));
+  const format = new Set(tickLabels).size === ticks.length ? numberFormat : new Intl.NumberFormat("ru-RU", { maximumSignificantDigits: 16 });
   const unit = chart.unit ? ` ${escape(chart.unit)}` : "";
-  const summary = points.map((point) => `${point.label} \u2014 ${numberFormat.format(point.value)}${chart.unit ? ` ${chart.unit}` : ""}`).join(", ");
+  const summary = points.map((point) => `${point.label} \u2014 ${format.format(point.value)}${chart.unit ? ` ${chart.unit}` : ""}`).join(", ");
   return `<article class="panel trend">
     <h2>${escape(chart.title)}</h2>
     ${chart.value ? `<p class="trend-value">${escape(chart.value)}</p>` : ""}
     ${chart.detail ? `<p class="trend-detail">${escape(chart.detail)}</p>` : ""}
     <div class="chart" style="--grid-step:${100 / (ticks.length - 1)}%">
-      <div class="chart-scale" aria-hidden="true">${ticks.map((value) => `<span>${numberFormat.format(value)}${unit}</span>`).join("")}</div>
+      <div class="chart-scale" aria-hidden="true">${ticks.map((value) => `<span>${format.format(value)}${unit}</span>`).join("")}</div>
       <div class="chart-plot">
         <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escape(summary)}">
           <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff88b6" stop-opacity=".40"/><stop offset="1" stop-color="#ff88b6" stop-opacity=".025"/></linearGradient></defs>
           <path class="chart-area" d="${path} L ${last.x} ${height} L ${first.x} ${height} Z" />
           <path class="chart-line" d="${path}" vector-effect="non-scaling-stroke" />
-          ${locations.map(({ x, y }, index) => `<circle class="${index === locations.length - 1 ? "chart-last" : "chart-point"}" cx="${x}" cy="${y}" r="${index === locations.length - 1 ? 5 : 3}"><title>${escape(points[index].label)} \u2014 ${numberFormat.format(points[index].value)}${unit}</title></circle>`).join("")}
+          ${locations.map(({ x, y }, index) => `<circle class="${index === locations.length - 1 ? "chart-last" : "chart-point"}" cx="${x}" cy="${y}" r="${index === locations.length - 1 ? 5 : 3}"><title>${escape(points[index].label)} \u2014 ${format.format(points[index].value)}${unit}</title></circle>`).join("")}
         </svg>
         <div class="chart-labels${points.length > 6 ? " chart-labels-dense" : ""}" aria-hidden="true">${points.map((point) => `<span>${escape(point.label)}</span>`).join("")}</div>
       </div>
@@ -274,6 +420,14 @@ function createId() {
 function emptyWorkspace() {
   return { formatVersion: 1, boards: [{ id: "main", title: "\u041F\u0440\u043E\u0434\u0443\u043A\u0442" }], cards: [], reports: [] };
 }
+function validateBoardTitle(boards, title, id) {
+  const name = title.trim();
+  if (!validText(name, 200)) throw new Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u0441\u043A\u0438 \u0434\u043E 200 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432.");
+  if (boards.some((board) => board.id !== id && board.title.trim().toLocaleLowerCase("ru") === name.toLocaleLowerCase("ru"))) {
+    throw new Error(`\u0414\u043E\u0441\u043A\u0430 \xAB${name}\xBB \u0443\u0436\u0435 \u0435\u0441\u0442\u044C.`);
+  }
+  return name;
+}
 function object(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -378,12 +532,30 @@ async function loadWorkspace(storage) {
   let { revision, data } = await storage.load();
   let state = data === null ? emptyWorkspace() : parseWorkspace(data);
   let pending = Promise.resolve();
+  function enqueue(operation) {
+    const result = pending.then(operation);
+    pending = result.then(() => {
+    }, () => {
+    });
+    return result;
+  }
   return {
     get state() {
       return state;
     },
+    get revision() {
+      return revision;
+    },
+    reload() {
+      return enqueue(async () => {
+        const latest = await storage.load();
+        const checked = latest.data === null ? emptyWorkspace() : parseWorkspace(latest.data);
+        state = checked;
+        revision = latest.revision;
+      });
+    },
     save(update) {
-      const result = pending.then(async () => {
+      return enqueue(async () => {
         const draft = structuredClone(state);
         update(draft);
         const payload = JSON.stringify(draft);
@@ -392,10 +564,6 @@ async function loadWorkspace(storage) {
         state = checked;
         return state;
       });
-      pending = result.then(() => {
-      }, () => {
-      });
-      return result;
     }
   };
 }
@@ -430,10 +598,7 @@ function applyChange(draft, change) {
   switch (change.op) {
     case "board.create": {
       keys(change, ["op", "title"]);
-      const title = text2(change.title, "\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u0441\u043A\u0438", 200);
-      if (draft.boards.some((board) => board.title.toLocaleLowerCase("ru") === title.toLocaleLowerCase("ru"))) {
-        throw new Error(`\u0414\u043E\u0441\u043A\u0430 \xAB${title}\xBB \u0443\u0436\u0435 \u0435\u0441\u0442\u044C.`);
-      }
+      const title = validateBoardTitle(draft.boards, text2(change.title, "\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u0441\u043A\u0438", 200));
       draft.boards.push({ id: createId(), title });
       return `\u041D\u043E\u0432\u0430\u044F \u0434\u043E\u0441\u043A\u0430 \xAB${title}\xBB`;
     }
@@ -459,8 +624,30 @@ function applyChange(draft, change) {
       const title = card.title;
       const values = cardValues(change);
       if (Object.keys(values).length === 0) throw new Error("\u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C \u043D\u0435 \u0443\u043A\u0430\u0437\u0430\u043B \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438.");
-      Object.assign(card, values);
-      return `\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \xAB${title}\xBB`;
+      const { stage = card.stage, boardId = card.boardId, ...fields } = values;
+      if (stage !== card.stage || boardId !== card.boardId) moveCard(draft, card.id, boardId, stage);
+      if (Object.entries(fields).some(([key, value]) => card[key] !== value)) {
+        Object.assign(card, fields);
+        recordTicketActivity(card, "\u0421\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044C \u0438\u0437\u043C\u0435\u043D\u0438\u043B \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u044B \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438");
+      }
+      const labels = {
+        title: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435",
+        description: "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435",
+        priority: "\u041F\u0440\u0438\u043E\u0440\u0438\u0442\u0435\u0442",
+        stage: "\u0421\u0442\u0430\u0442\u0443\u0441",
+        boardId: "\u0414\u043E\u0441\u043A\u0430",
+        dueOn: "\u0421\u0440\u043E\u043A",
+        category: "\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F",
+        progress: "\u041F\u0440\u043E\u0433\u0440\u0435\u0441\u0441, %"
+      };
+      const edits = cardFields.filter((key) => key in values).map((key) => {
+        let value = String(values[key] ?? "");
+        if (key === "stage") value = STATUSES[stage];
+        if (key === "priority") value = PRIORITIES[card.priority];
+        if (key === "boardId") value = draft.boards.find((board) => board.id === boardId)?.title ?? "\u0411\u0435\u0437 \u0434\u043E\u0441\u043A\u0438";
+        return `${labels[key]} \u2014 ${value || "\u043E\u0447\u0438\u0449\u0435\u043D\u043E"}`;
+      });
+      return `\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \xAB${title}\xBB. ${edits.join(" \xB7 ")}`;
     }
     case "report.create":
     case "dashboard.create": {
@@ -518,7 +705,7 @@ var encoder2 = new TextEncoder();
 var CONTEXT_BYTES = 120 * 1024;
 function chatContext(state, selected) {
   const reports = state.reports.map(({ id, title, createdAt }) => ({ id, title, createdAt }));
-  const cardSummaries = state.cards.map(({ details: _details, ...card }) => card);
+  const cardSummaries = state.cards.map(({ details, ...card }) => card.id === selected.cardId ? { ...card, details } : card);
   const workspace = { boards: state.boards, cards: cardSummaries, reports, homeReportId: state.homeReportId };
   const context = { ...selected, workspace };
   if (encoder2.encode(JSON.stringify(context)).byteLength <= CONTEXT_BYTES) return context;
@@ -539,17 +726,30 @@ function chatContext(state, selected) {
     ...state.boards.filter((board) => board.id !== selected.boardId)
   ], 16 * 1024);
   const reportList = take([
-    ...reports.filter((report) => report.id === state.homeReportId),
-    ...reports.filter((report) => report.id !== state.homeReportId)
+    ...reports.filter((report) => report.id === (selected.reportId ?? state.homeReportId)),
+    ...reports.filter((report) => report.id !== (selected.reportId ?? state.homeReportId))
   ], 16 * 1024);
+  const selectedCard = state.cards.find((card) => card.id === selected.cardId);
+  let focused = selectedCard;
+  if (focused && encoder2.encode(JSON.stringify(focused)).length + 1 > remaining) {
+    const { details, description, ...card } = focused;
+    focused = { ...card, description: description.slice(0, 1800), details: {
+      assignee: details?.assignee,
+      participants: details?.participants?.slice(0, 5),
+      tags: details?.tags?.slice(0, 5),
+      checklist: details?.checklist?.slice(0, 8),
+      comments: details?.comments?.slice(-3),
+      activity: details?.activity?.slice(-3)
+    } };
+  }
   const cards = take([
-    ...cardSummaries.filter((card) => card.id === selected.cardId),
+    ...focused ? [focused] : [],
     ...cardSummaries.filter((card) => card.id !== selected.cardId && card.boardId === selected.boardId),
     ...cardSummaries.filter((card) => card.id !== selected.cardId && card.boardId !== selected.boardId)
-  ].map((card) => ({ ...card, description: card.description.slice(0, 1800) })), remaining);
+  ].map((card) => card.id === selected.cardId ? card : { ...card, description: card.description.slice(0, 1800) }), remaining);
   return { ...selected, workspace: { ...workspace, boards, cards, reports: reportList }, truncated: true };
 }
-function connectSecretaryChat(sdk, snapshot, selection) {
+function connectSecretaryChat(sdk, store, selection) {
   let active;
   function client() {
     const secretary = sdk?.secretary;
@@ -559,31 +759,32 @@ function connectSecretaryChat(sdk, snapshot, selection) {
     return secretary;
   }
   return {
-    hasContext: () => Boolean(active),
     async open() {
       const secretary = client();
-      const state = snapshot();
-      const selected = active?.state === state ? active : { state, revision: createId() };
+      const state = store.state;
+      const revision = store.revision ?? "empty";
       await secretary.openChat({
-        revision: selected.revision,
+        revision,
         instructions: secretaryInstructions,
         context: chatContext(state, selection())
       });
-      active = selected;
+      active = { state, revision };
     },
     async readProposal() {
       const secretary = client();
-      const context = active;
-      if (!context) throw new Error("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u0438\u0437 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0438 \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438.");
+      const context = active ?? { state: store.state, revision: store.revision ?? "empty" };
       const checkSnapshot = () => {
-        if (active !== context || snapshot() !== context.state) {
+        if (store.state !== context.state) {
           throw new Error("\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u0441\u043D\u043E\u0432\u0430 \u0438 \u0437\u0430\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0435 \u043F\u0440\u0430\u0432\u043A\u0438.");
         }
       };
       checkSnapshot();
       const raw = await secretary.getProposal();
       checkSnapshot();
-      if (raw === null) return null;
+      if (raw === null) {
+        if (!active) throw new Error("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0441\u0435\u043A\u0440\u0435\u0442\u0430\u0440\u044F \u0438\u0437 \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u0430 \u0438 \u043F\u043E\u043F\u0440\u043E\u0441\u0438\u0442\u0435 \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043F\u0440\u0430\u0432\u043A\u0438.");
+        return null;
+      }
       const proposal = prepareSecretaryProposal(raw, context.revision, context.state);
       if (!proposal) return null;
       return {
@@ -766,7 +967,6 @@ var ticket_default = `.cab-ticket {
   pointer-events: none;
   content: '';
 }
-.cab-ticket-select-chip option { color: var(--cab-ink); background: var(--cab-card-field); }
 .cab-ticket-state .cab-ticket-status-dot {
   width: 16px;
   height: 16px;
@@ -976,14 +1176,8 @@ function action(label, run, className = "cab-ticket-button", symbol) {
   return button2;
 }
 function namedSelect(label, value, choices) {
-  const select2 = node("select", "cab-ticket-input");
+  const select2 = createSelect(choices, value, "cab-ticket-input");
   select2.setAttribute("aria-label", label);
-  for (const [key, name] of choices) {
-    const option = node("option", "", name);
-    option.value = key;
-    select2.append(option);
-  }
-  select2.value = value;
   return select2;
 }
 function input(type, value = "", max) {
@@ -1031,7 +1225,7 @@ function metadataRow(symbol, label, value) {
 function lines(value) {
   return [...new Set(value.split("\n").map((item) => item.trim()).filter(Boolean))];
 }
-function createTicketPanel({ card, boards, close, commit }) {
+function createTicketPanel({ card, boards, close, commit, showFailure }) {
   const panel = node("aside", "cab-ticket", node("style", "", ticket_default));
   panel.setAttribute("aria-label", "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u0434\u0430\u0447\u0438");
   const sheet = node("div", "cab-ticket-sheet");
@@ -1040,7 +1234,7 @@ function createTicketPanel({ card, boards, close, commit }) {
   panel.append(sheet, notice);
   let current = card;
   let saving = false;
-  let editing = false;
+  let editor;
   let addingCheck = false;
   let checkDraft = "";
   let activeTab = "comments";
@@ -1067,9 +1261,9 @@ function createTicketPanel({ card, boards, close, commit }) {
       setSaving(false);
       refresh(focus);
     } catch (error) {
-      notice.textContent = error instanceof Error ? error.message : "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F.";
+      showFailure(notice, error);
       setSaving(false);
-      for (const select2 of sheet.querySelectorAll("select[data-saved]")) select2.value = select2.dataset.saved ?? "";
+      for (const select2 of sheet.querySelectorAll("[data-saved]")) select2.setValue(select2.dataset.saved ?? "");
       for (const item of current.details?.checklist ?? []) {
         const check = sheet.querySelector(`[data-check-id="${item.id}"]`);
         if (check) check.checked = item.checked;
@@ -1078,13 +1272,13 @@ function createTicketPanel({ card, boards, close, commit }) {
     }
   }
   function startEdit() {
-    if (saving) return;
-    editing = true;
+    if (saving || editor) return;
+    editor = editForm();
     notice.textContent = "";
     refresh(".cab-ticket-edit-title");
   }
   function stopEdit() {
-    editing = false;
+    editor = void 0;
     notice.textContent = "";
     refresh(".cab-ticket-options summary");
   }
@@ -1195,7 +1389,7 @@ function createTicketPanel({ card, boards, close, commit }) {
     progress2.min = "0";
     progress2.max = "100";
     progress2.step = "1";
-    const board = namedSelect("\u0414\u043E\u0441\u043A\u0430", base.boardId ?? "", [["", "\u0411\u0435\u0437 \u0434\u043E\u0441\u043A\u0438"], ...boards.map((item) => [item.id, item.title])]);
+    const board = namedSelect("\u0414\u043E\u0441\u043A\u0430", base.boardId ?? "", [["", "\u0411\u0435\u0437 \u0434\u043E\u0441\u043A\u0438"], ...boards().map((item) => [item.id, item.title])]);
     const due = input("date", base.dueOn);
     const assignee = input("text", base.details?.assignee, ticketLimits.name);
     const people = textarea(base.details?.participants?.join("\n") ?? "", ticketLimits.participants * (ticketLimits.name + 1), 2);
@@ -1264,7 +1458,7 @@ function createTicketPanel({ card, boards, close, commit }) {
         }
         if (metadataChanged || changes.some((key) => key !== "boardId")) recordTicketActivity(target, "\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u044B \u0440\u0435\u043A\u0432\u0438\u0437\u0438\u0442\u044B \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438");
       }, () => {
-        editing = false;
+        editor = void 0;
       }, ".cab-ticket-options summary");
     };
     return form;
@@ -1315,7 +1509,7 @@ function createTicketPanel({ card, boards, close, commit }) {
       }, "cab-ticket-menu-action")));
       list.append(node("li", "", node("label", "cab-ticket-check-label", check, node("span", "", item.text)), options));
     }
-    let editor;
+    let editor2;
     if (addingCheck) {
       const title = input("text", checkDraft, ticketLimits.check);
       title.setAttribute("aria-label", "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043F\u0443\u043D\u043A\u0442\u0430");
@@ -1326,8 +1520,8 @@ function createTicketPanel({ card, boards, close, commit }) {
       };
       const submit = node("button", "cab-ticket-button", "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C");
       submit.type = "submit";
-      editor = node("form", "cab-ticket-add-check", title, submit);
-      editor.onsubmit = (event) => {
+      editor2 = node("form", "cab-ticket-add-check", title, submit);
+      editor2.onsubmit = (event) => {
         event.preventDefault();
         const text3 = title.value.trim();
         if (!text3) return;
@@ -1349,7 +1543,7 @@ function createTicketPanel({ card, boards, close, commit }) {
       header,
       node("div", "cab-ticket-check-progress", meter, node("span", "", percent + "%")),
       list,
-      editor
+      editor2
     );
   }
   function entryList(items, tab) {
@@ -1457,7 +1651,9 @@ function createTicketPanel({ card, boards, close, commit }) {
   }
   function render() {
     panel.dataset.stage = current.stage;
-    sheet.replaceChildren(headerControls(), editing ? editForm() : overview(), checklist(), conversation());
+    const focused = document.activeElement;
+    sheet.replaceChildren(headerControls(), editor ?? overview(), checklist(), conversation());
+    if (focused instanceof HTMLElement && editor?.contains(focused)) focused.focus({ preventScroll: true });
   }
   panel.onkeydown = (event) => {
     if (event.key !== "Escape") return;
@@ -1467,7 +1663,7 @@ function createTicketPanel({ card, boards, close, commit }) {
     if (menu) {
       menu.open = false;
       menu.querySelector("summary")?.focus();
-    } else if (editing) stopEdit();
+    } else if (editor) stopEdit();
     else if (addingCheck) {
       addingCheck = false;
       refresh(".cab-ticket-add-check-toggle");
@@ -1477,8 +1673,7 @@ function createTicketPanel({ card, boards, close, commit }) {
     const next = event.detail;
     if (next?.id !== current.id || next === current || saving) return;
     current = next;
-    if (editing) panel.dataset.stage = current.stage;
-    else refresh();
+    refresh();
   });
   render();
   return panel;
@@ -1678,7 +1873,7 @@ var tracker_default = `:root {
 .cab-app .cab-primary:hover:not(:disabled) { background: var(--cab-primary-hover); }
 .cab-app .cab-filter-active { background: var(--cab-highlight); color: var(--cab-accent); border-color: #ad829a; }
 .cab-board-selector { position: relative; border-left: 1px solid var(--cab-line); padding-left: 18px; }
-.cab-board-selector select { appearance: none; height: 38px; width: clamp(116px, 12vw, 166px); padding-right: 31px; cursor: pointer; }
+.cab-board-selector .cab-select { appearance: none; height: 38px; width: clamp(116px, 12vw, 166px); padding-right: 31px; cursor: pointer; }
 .cab-board-selector > .cab-icon { position: absolute; right: 10px; top: 11px; pointer-events: none; }
 .cab-board-settings { position: relative; flex: 0 0 auto; }
 .cab-board-settings-toggle { list-style: none; width: 43px; padding-inline: 0; cursor: pointer; }
@@ -1864,7 +2059,7 @@ var tracker_default = `:root {
 .cab-ticket-open .cab-heading-actions { gap: 9px; }
 .cab-ticket-open .cab-search { width: clamp(112px, 13vw, 215px); }
 .cab-ticket-open .cab-board-selector { padding-inline-start: 12px; }
-.cab-ticket-open .cab-board-selector select { width: clamp(108px, 9vw, 152px); }
+.cab-ticket-open .cab-board-selector .cab-select { width: clamp(108px, 9vw, 152px); }
 .cab-ticket-open .cab-kanban {
   grid-template-columns: repeat(4, minmax(143px, 1fr));
   min-width: calc(602px + 2 * var(--cab-gutter));
@@ -2009,6 +2204,19 @@ var tracker_default = `:root {
   .cab-report-preview { height: max(220px, calc(100vh - 260px)); }
   .cab-dialog-footer { flex-wrap: wrap; }
 }
+
+.cab-select { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cab-field > .cab-select::after, .cab-ticket-field > .cab-select::after { content: '\u2304'; float: right; color: var(--cab-muted); }
+.cab-select-list {
+  position: fixed; inset: auto; margin: 0; overflow: auto; overscroll-behavior: contain;
+  box-sizing: border-box; padding: 4px; border: 1px solid var(--cab-control-line); border-radius: 8px;
+  background: var(--cab-raised); color: var(--cab-ink); box-shadow: 0 6px 20px #0006; font: 14px/1.35 var(--cab-font);
+}
+.cab-select-list [role=option] { padding: 7px 9px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
+.cab-select-list [aria-selected=true] { color: var(--cab-accent); font-weight: 650; }
+.cab-select-list :is(.cab-option-active, [role=option]:hover) { background: var(--cab-highlight); outline: 1px solid var(--cab-control-line); }
+.cab-toast button { pointer-events: auto; }
+.cab-form-error button, .cab-ticket-notice button, .cab-toast button { display: block; margin-top: 5px; }
 `;
 
 // src/ui.ts
@@ -2063,14 +2271,8 @@ function iconButton(label, glyph, action2) {
   return element;
 }
 function select(name, options, value) {
-  const element = node2("select", "cab-input");
+  const element = createSelect(options, value, "cab-input");
   element.name = name;
-  for (const [key, label] of options) {
-    const option = node2("option", "", label);
-    option.value = key;
-    element.append(option);
-  }
-  element.value = value;
   return element;
 }
 function input2(name, value = "", type = "text") {
@@ -2088,6 +2290,7 @@ function textarea2(name, value = "", rows2 = 4) {
   return element;
 }
 function field2(label, control) {
+  if (control.getAttribute("role") === "combobox") control.setAttribute("aria-label", label);
   return node2("label", "cab-field", node2("span", "cab-field-label", label), control);
 }
 function date(dateString) {
@@ -2138,10 +2341,13 @@ function mount(root, sdk) {
   const style = node2("style", "", tracker_default);
   const app = node2("div", "cab-app");
   root.replaceChildren(style, app);
-  app.append(node2("div", "cab-loading", "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u043C \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u2026"));
-  void loadWorkspace(sdk?.storage).then((store) => start(app, store, sdk)).catch((error) => {
-    app.replaceChildren(node2("div", "cab-loading", message(error)));
-  });
+  function load() {
+    app.replaceChildren(node2("div", "cab-loading", "\u041E\u0442\u043A\u0440\u044B\u0432\u0430\u0435\u043C \u043A\u0430\u0431\u0438\u043D\u0435\u0442\u2026"));
+    void loadWorkspace(sdk?.storage).then((store) => start(app, store, sdk)).catch((error) => {
+      app.replaceChildren(node2("div", "cab-loading", node2("p", "", message(error)), button("\u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C", load)));
+    });
+  }
+  load();
 }
 function start(app, store, sdk) {
   let page = "home";
@@ -2170,7 +2376,15 @@ function start(app, store, sdk) {
       closeTicket();
     }
   });
-  const secretary = connectSecretaryChat(sdk, () => store.state, () => ({ page, boardId, cardId: activeCard }));
+  const secretary = connectSecretaryChat(sdk, store, () => {
+    const card = store.state.cards.find((item) => item.id === activeCard);
+    return {
+      page,
+      boardId: card ? card.boardId : page === "board" ? boardId : null,
+      cardId: card?.id,
+      reportId: page === "home" ? store.state.homeReportId : page === "reports" ? selectedReport ?? void 0 : void 0
+    };
+  });
   const reportApi = sdk?.reportPreview;
   let currentPreview = null;
   let currentPreviewId = "";
@@ -2182,11 +2396,12 @@ function start(app, store, sdk) {
   function previewBounds() {
     const rectangle = currentPreview?.getBoundingClientRect();
     if (!rectangle) return null;
-    const x = Math.max(0, rectangle.left);
+    const content = body.getBoundingClientRect();
+    const x = Math.max(0, rectangle.left, content.left);
     const headingBottom = body.querySelector(".cab-heading")?.getBoundingClientRect().bottom ?? 0;
-    const y = Math.max(0, rectangle.top, headingBottom, body.getBoundingClientRect().top);
-    const right = Math.min(window.innerWidth, rectangle.right);
-    const bottom = Math.min(window.innerHeight, body.getBoundingClientRect().bottom, rectangle.bottom);
+    const y = Math.max(0, rectangle.top, headingBottom, content.top);
+    const right = Math.min(window.innerWidth, rectangle.right, content.right);
+    const bottom = Math.min(window.innerHeight, content.bottom, rectangle.bottom);
     return right - x > 10 && bottom - y > 10 ? { x, y, width: right - x, height: bottom - y } : null;
   }
   function updatePreviewBounds() {
@@ -2220,6 +2435,7 @@ function start(app, store, sdk) {
     const bounds = previewBounds();
     if (!bounds) {
       stopPreview();
+      offerPreview(element, report);
       return;
     }
     void reportApi.open({ html: report.html, bounds }).then(() => {
@@ -2228,8 +2444,38 @@ function start(app, store, sdk) {
       if (request !== previewRequest) return;
       const failedPreview = currentPreview;
       stopPreview();
-      failedPreview?.append(node2("p", "", message(error)));
+      if (failedPreview) {
+        offerPreview(failedPreview, report);
+        failedPreview.prepend(node2("p", "", message(error)));
+      }
     });
+  }
+  function offerPreview(element, report) {
+    element.replaceChildren(button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0442\u0447\u0451\u0442", () => {
+      element.replaceChildren();
+      showPreview(element, report);
+    }));
+  }
+  function showFailure(container, error) {
+    if (typeof error !== "object" || error === null || !("code" in error) || error.code !== "conflict") {
+      container.textContent = message(error);
+      return;
+    }
+    const text3 = node2("span", "", "\u041A\u0430\u0431\u0438\u043D\u0435\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F \u0432 \u0434\u0440\u0443\u0433\u043E\u043C \u043E\u043A\u043D\u0435. \u041F\u0440\u0438 \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0435 \u043D\u0435\u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D\u043D\u044B\u0439 \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u0431\u0443\u0434\u0435\u0442 \u0437\u0430\u043A\u0440\u044B\u0442.");
+    const reload = button("\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435", async () => {
+      reload.disabled = true;
+      try {
+        await store.reload();
+        activeDialog?.close();
+        closeTicket(false);
+        alerts.replaceChildren();
+        paint();
+      } catch (failure) {
+        text3.textContent = message(failure);
+        reload.disabled = false;
+      }
+    });
+    container.replaceChildren(text3, reload);
   }
   function notify(text3, error = false) {
     const item = node2("div", error ? "cab-toast cab-toast-error" : "cab-toast", text3);
@@ -2239,8 +2485,18 @@ function start(app, store, sdk) {
   function mutate(update) {
     return store.save(update).then(() => paint());
   }
-  function move(id, destination, stage, beforeId) {
-    return mutate((draft) => moveCard(draft, id, destination, stage, beforeId)).catch((error) => notify(message(error), true));
+  async function move(id, destination, stage, beforeId, trigger) {
+    try {
+      await store.save((draft) => moveCard(draft, id, destination, stage, beforeId));
+      const restoreFocus = trigger && document.activeElement === trigger;
+      paint();
+      if (restoreFocus) body.querySelector(`[data-card="${id}"] .cab-card-title`)?.focus();
+    } catch (error) {
+      const item = node2("div", "cab-toast cab-toast-error");
+      showFailure(item, error);
+      alerts.replaceChildren(item);
+      if (!item.querySelector("button")) window.setTimeout(() => item.remove(), 4500);
+    }
   }
   function navigate(next) {
     if (next === page) return;
@@ -2272,12 +2528,13 @@ function start(app, store, sdk) {
     if (restoreFocus) body.querySelector(`[data-card="${previous}"] :is(.cab-card-title, .cab-table-title)`)?.focus({ preventScroll: true });
   }
   function showTicket(card) {
-    if (activeCard === card.id && activeTicketSnapshot === card) return;
+    if (activeCard === card.id) return;
     activeCard = card.id;
     activeTicketSnapshot = card;
     const ticket = createTicketPanel({
       card,
-      boards: store.state.boards,
+      boards: () => store.state.boards,
+      showFailure,
       close: () => closeTicket(),
       async commit(update) {
         const saved = await store.save((draft) => {
@@ -2295,8 +2552,8 @@ function start(app, store, sdk) {
         });
         const current = saved.cards.find((item) => item.id === card.id);
         if (!current) throw new Error("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442.");
-        if (activeCard === card.id) activeTicketSnapshot = current;
-        if (page === "board" || page === "cards") paintBody();
+        if (ticketRail.firstElementChild === ticket) activeTicketSnapshot = current;
+        paint();
         return current;
       }
     });
@@ -2429,6 +2686,7 @@ function start(app, store, sdk) {
       boardId = boardSelect.value;
       body.scrollTop = 0;
       paintBody();
+      body.querySelector(".cab-board-selector [role=combobox]")?.focus();
     };
     const selector = node2("div", "cab-board-selector", boardSelect, icon3("chevron"));
     const management = node2("details", "cab-board-settings");
@@ -2575,15 +2833,15 @@ function start(app, store, sdk) {
         const to = stages[from + (event.key === "ArrowRight" ? 1 : -1)];
         if (!to) return;
         event.preventDefault();
-        void move(card.id, board, to);
+        void move(card.id, board, to, void 0, headline);
       }
       if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-        const siblings = store.state.cards.filter((item) => item.boardId === board && item.stage === card.stage);
+        const siblings = filteredCards(store.state.cards.filter((item) => item.boardId === board && item.stage === card.stage));
         const index = siblings.findIndex((item) => item.id === card.id);
         const before = event.key === "ArrowUp" ? siblings[index - 1] : siblings[index + 2];
         if (event.key === "ArrowUp" ? index <= 0 : index === siblings.length - 1) return;
         event.preventDefault();
-        void move(card.id, board, card.stage, before?.id);
+        void move(card.id, board, card.stage, before?.id, headline);
       }
     };
     return element;
@@ -2687,10 +2945,7 @@ function start(app, store, sdk) {
       preview.setAttribute("aria-label", selected.title);
       results.append(node2("div", "cab-reports-layout", list, node2("section", "cab-report-panel", node2("h2", "", selected.title), preview)));
       if (openSelected || currentPreviewId === selected.id) showPreview(preview, selected);
-      else preview.append(button("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0442\u0447\u0451\u0442", () => {
-        preview.replaceChildren();
-        showPreview(preview, selected);
-      }));
+      else offerPreview(preview, selected);
     } else {
       stopPreview();
       results.append(node2("div", "cab-reports-layout", list, node2("section", "cab-report-panel", node2("p", "cab-report-hint", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043E\u0442\u0447\u0451\u0442 \u0434\u043B\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430"))));
@@ -2758,7 +3013,7 @@ function start(app, store, sdk) {
         await save();
         close();
       } catch (failure) {
-        error.textContent = message(failure);
+        showFailure(error, failure);
       } finally {
         busy = false;
         commit.disabled = false;
@@ -2802,12 +3057,13 @@ function start(app, store, sdk) {
   function showBoard(board) {
     const title = input2("title", board?.title ?? "");
     title.placeholder = "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u0441\u043A\u0438";
+    title.maxLength = 200;
     title.autofocus = true;
     openDialog(board ? "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u0441\u043A\u0438" : "\u041D\u043E\u0432\u0430\u044F \u0434\u043E\u0441\u043A\u0430", node2("div", "cab-form", field2("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", title)), board ? "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C", async () => {
-      const text3 = title.value.trim();
-      if (!text3) throw new Error("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u0441\u043A\u0438.");
+      const name = title.value;
       const id = board?.id ?? createId();
       await store.save((draft) => {
+        const text3 = validateBoardTitle(draft.boards, name, id);
         const existing = draft.boards.find((item) => item.id === id);
         if (existing) existing.title = text3;
         else draft.boards.push({ id, title: text3 });
@@ -2826,8 +3082,10 @@ function start(app, store, sdk) {
     }
     const title = input2("title");
     title.placeholder = "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438";
+    title.maxLength = 200;
     title.autofocus = true;
     const description = textarea2("description");
+    description.maxLength = 32e3;
     const category = input2("category");
     category.maxLength = 64;
     const progress2 = input2("progress", "", "number");
@@ -2882,7 +3140,7 @@ function start(app, store, sdk) {
     function updatePositions() {
       const matches = store.state.cards.filter((item) => item.id !== card.id && item.boardId === (board.value || null) && item.stage === stage.value);
       const options = [["", "\u0412 \u043A\u043E\u043D\u0435\u0446 \u043A\u043E\u043B\u043E\u043D\u043A\u0438"], ...matches.map((item) => [item.id, "\u041F\u0435\u0440\u0435\u0434 \xAB" + item.title + "\xBB"])];
-      before.replaceChildren(...select("temp", options, "").options);
+      before.setOptions(options, "");
     }
     board.onchange = stage.onchange = updatePositions;
     updatePositions();
@@ -2905,6 +3163,7 @@ function start(app, store, sdk) {
   function showReportForm() {
     const title = input2("title");
     title.placeholder = "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043E\u0442\u0447\u0451\u0442\u0430";
+    title.maxLength = 200;
     title.autofocus = true;
     const html = textarea2("html", "", 9);
     html.classList.add("cab-html-input");

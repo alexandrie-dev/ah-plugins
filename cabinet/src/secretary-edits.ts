@@ -1,5 +1,5 @@
 import { dashboardInstructions, renderDashboard } from './dashboard.js';
-import { createId, makeReport, parseWorkspace, type Card, type Workspace } from './workspace.js';
+import { createId, makeReport, moveCard, parseWorkspace, recordTicketActivity, validateBoardTitle, PRIORITIES, STATUSES, type Card, type Workspace } from './workspace.js';
 
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,10 +35,7 @@ function applyChange(draft: Workspace, change: unknown): string {
   switch (change.op) {
     case 'board.create': {
       keys(change, ['op', 'title']);
-      const title = text(change.title, 'название доски', 200);
-      if (draft.boards.some(board => board.title.toLocaleLowerCase('ru') === title.toLocaleLowerCase('ru'))) {
-        throw new Error(`Доска «${title}» уже есть.`);
-      }
+      const title = validateBoardTitle(draft.boards, text(change.title, 'название доски', 200));
       draft.boards.push({ id: createId(), title });
       return `Новая доска «${title}»`;
     }
@@ -58,8 +55,24 @@ function applyChange(draft: Workspace, change: unknown): string {
       const title = card.title;
       const values = cardValues(change);
       if (Object.keys(values).length === 0) throw new Error('Секретарь не указал изменения карточки.');
-      Object.assign(card, values);
-      return `Изменение карточки «${title}»`;
+      const { stage = card.stage, boardId = card.boardId, ...fields } = values;
+      if (stage !== card.stage || boardId !== card.boardId) moveCard(draft, card.id, boardId, stage);
+      if (Object.entries(fields).some(([key, value]) => card[key as keyof Card] !== value)) {
+        Object.assign(card, fields);
+        recordTicketActivity(card, 'Секретарь изменил реквизиты карточки');
+      }
+      const labels: Record<typeof cardFields[number], string> = {
+        title: 'Название', description: 'Описание', priority: 'Приоритет', stage: 'Статус',
+        boardId: 'Доска', dueOn: 'Срок', category: 'Категория', progress: 'Прогресс, %',
+      };
+      const edits = cardFields.filter(key => key in values).map(key => {
+        let value = String(values[key] ?? '');
+        if (key === 'stage') value = STATUSES[stage];
+        if (key === 'priority') value = PRIORITIES[card.priority];
+        if (key === 'boardId') value = draft.boards.find(board => board.id === boardId)?.title ?? 'Без доски';
+        return `${labels[key]} — ${value || 'очищено'}`;
+      });
+      return `Карточка «${title}». ${edits.join(' · ')}`;
     }
     case 'report.create':
     case 'dashboard.create': {

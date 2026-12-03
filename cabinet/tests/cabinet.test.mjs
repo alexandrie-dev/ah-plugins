@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright-core';
+
+const bundle = await readFile(new URL('../dist/ui.js', import.meta.url), 'utf8');
+// The plugin bundle runs unchanged. The fixture supplies the native SDK and keeps its workspace across reloads.
+function mountFixture(mount) {
+  const snapshot = () => JSON.parse(localStorage.workspace);
+  window.calls = [];
+  window.previews = [];
+  mount(document.getElementById('root'), {
+    storage: {
+      async load() {
+        if (window.failLoad) {
+          window.failLoad = false;
+          throw Error('load failed');
+        }
+        return snapshot();
+      },
+      async save({ revision, data }) {
+        if (snapshot().revision !== revision) throw Object.assign(Error('changed'), { code: 'conflict' });
+        const next = crypto.randomUUID().replaceAll('-', '');
+        localStorage.workspace = JSON.stringify({ revision: next, data });
+        return { revision: next };
+      },
+    },
+    secretary: {
+      async openChat(input) { window.calls.push(input); },
+      async getProposal() { return localStorage.proposal ?? null; },
+    },
+    reportPreview: {
+      async open(input) {
+        if (window.failPreview) {
+          window.failPreview = false;
+          throw Error('preview failed');
+        }
+        window.previews.push(input);
+      },
+      resize() {},
+      close() {},
+    },
+  });
+}
+const fixture = `<!doctype html><meta charset="utf-8"><main id="root"></main>
+<script type="module">import { mount } from '/ui.js'; (${mountFixture})(mount);</script>`;
+let browser;
+before(async () => { browser = await chromium.launch({executablePath: process.env.CHROME_BIN || undefined}); });
+after(async () => { await browser?.close(); });
+
+const task = {id:'task',title:'Задача',description:'',boardId:'second',stage:'planned',priority:'normal',dueOn:'',
+  details:{assignee:'Ирина',checklist:[{id:'one',text:'Проверить сборку',checked:false}]}};
+const initial = {formatVersion:1,boards:[{id:'main',title:'Продукт'},{id:'second',title:'Разработка'}],cards:[task],reports:[]};
+
+async function open(t, {state=initial, width=1200, fail=false}={}) {
+  const page = await browser.newPage({viewport:{width,height:760}});
+  t.after(() => page.context().close());
+  page.setDefaultTimeout(8000);
+  await page.addInitScript(({state,fail}) => {
+    if (!localStorage.workspace) {
+      localStorage.workspace = JSON.stringify({revision:'1234567890abcdef1234567890abcdef',data:JSON.stringify(state)});
+      window.failLoad = fail;
+    }
+  }, {state,fail});
+  await page.route('http://localhost/**', route => {
+    const script = route.request().url().endsWith('/ui.js');
+    return route.fulfill({contentType:script?'text/javascript':'text/html; charset=utf-8',body:script?bundle:fixture});
+  });
+  await page.goto('http://localhost/');
+  return page;
+}
+const button = (page,name) => page.getByRole('button',{name,exact:true});
+const tab = (page,id) => page.locator('nav [data-page="'+id+'"]');
+const saved = page => page.evaluate(() => JSON.parse(JSON.parse(localStorage.workspace).data));
+async function editTicket(page) {
+  await tab(page,'cards').click();
+  await button(page,task.title).click();
+  await page.getByLabel('Действия с карточкой').click();
+  await button(page,'Изменить карточку').click();
+}
+
+test('ticket edits survive checklist saves and discussion tab changes', async t => {
+  const page = await open(t);
+  await editTicket(page);
+  await page.locator('.cab-ticket-edit-title').fill('Новый заголовок');
+  await page.getByRole('tab',{name:'Активность'}).click();
+  assert.equal(await page.locator('.cab-ticket-edit-title').inputValue(),'Новый заголовок');
+  await page.locator('[data-check-id="one"]').check();
+  await page.waitForFunction(() => JSON.parse(JSON.parse(localStorage.workspace).data).cards[0].details.checklist[0].checked);
+  await button(page,'Сохранить').click();
+  await page.getByRole('heading',{name:'Новый заголовок'}).waitFor();
+  assert.equal((await saved(page)).cards[0].details.checklist[0].checked,true);
+});
+
+test('secretary receives the selected ticket and can apply a proposal after reopening', async t => {
+  const page = await open(t);
+  await tab(page,'cards').click();
+  await button(page,task.title).click();
+  await button(page,'Секретарь').click();
+  const first = await page.evaluate(() => calls.at(-1));
+  assert.equal(first.context.boardId,task.boardId);
+  assert.equal(first.context.workspace.cards[0].details.assignee,'Ирина');
+  await page.evaluate(revision => { localStorage.proposal=JSON.stringify({revision,reply:'Готово',
+    changes:[{op:'card.update',id:'task',title:'Проверено',stage:'review'}]}); }, first.revision);
+  await page.reload();
+  await button(page,'Секретарь').click();
+  assert.equal(await page.evaluate(() => calls.at(-1).revision),first.revision);
+  await button(page,'Забрать правки/отчёт').click();
+  await page.getByText('Название — Проверено', { exact: false }).waitFor();
+  await button(page,'Применить').click();
+  await page.waitForFunction(() => JSON.parse(JSON.parse(localStorage.workspace).data).cards[0].title==='Проверено');
+  const updated = (await saved(page)).cards[0];
+  assert.equal(updated.stage,'review');
+  assert.ok(updated.details.activity.some(entry => entry.text.includes('На проверке')));
+  await button(page,'Забрать правки/отчёт').click();
+  await page.getByText('Кабинет изменился.',{exact:false}).waitFor();
+});
+
+test('a failed initial load and a conflicting save can recover without overwriting newer data', async t => {
+  const page = await open(t,{fail:true});
+  await button(page,'Повторить').click();
+  await editTicket(page);
+  await page.locator('.cab-ticket-edit-title').fill('Несохранённое');
+  await page.evaluate(() => {
+    const disk=JSON.parse(localStorage.workspace), data=JSON.parse(disk.data);
+    data.cards[0].title='Из другого окна'; localStorage.workspace=JSON.stringify({revision:'newer',data:JSON.stringify(data)});
+  });
+  await button(page,'Сохранить').click();
+  await button(page,'Загрузить актуальные данные').click();
+  await tab(page,'cards').click();
+  await button(page,'Из другого окна').waitFor();
+  assert.equal((await saved(page)).cards[0].title,'Из другого окна');
+});
+
+test('report preview below the fold remains openable in a narrow window', async t => {
+  const reports=Array.from({length:24},(_,i)=>({id:'r'+i,title:'Отчёт '+i,html:'<p>'+i+'</p>',createdAt:'2026-01-01'}));
+  const page=await open(t,{width:480,state:{...initial,reports}});
+  await tab(page,'reports').click();
+  await page.locator('.cab-report-entry').first().click();
+  if (!await page.evaluate(() => previews.length)) await button(page,'Открыть отчёт').click();
+  await page.waitForFunction(() => previews.length>0);
+  assert.equal(await page.evaluate(() => previews.at(-1).html),reports[0].html);
+});
+
+test('keyboard moves retain focus for successive moves', async t => {
+  const page = await open(t,{state:{...initial,cards:[{...task,boardId:'main'}]}});
+  await tab(page,'board').click();
+  const title=page.locator('[data-card="task"] .cab-card-title');
+  await title.focus();
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.locator('[data-stage="working"] .cab-card-title').waitFor();
+  assert.equal(await title.evaluate(node => document.activeElement===node),true);
+  await page.keyboard.press('Alt+ArrowRight');
+  await page.locator('[data-stage="review"] .cab-card-title').waitFor();
+});
+
+test('board and ticket pickers support keyboard selection and Escape inside a dialog', async t => {
+  const page = await open(t);
+  await tab(page, 'board').click();
+  const boards = page.getByRole('combobox', { name: 'Доска' });
+  await boards.click();
+  await page.getByRole('listbox').waitFor();
+  await boards.click();
+  await page.getByRole('listbox').waitFor({ state: 'hidden' });
+  await boards.focus();
+  await page.keyboard.press('Space');
+  const list = page.getByRole('listbox', { name: 'Доска' });
+  await list.waitFor();
+  assert.equal(await list.getByRole('option', { selected: true }).textContent(), 'Продукт');
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-card="task"] .cab-card-title').waitFor();
+  assert.equal(await boards.textContent(), 'Разработка');
+
+  await button(page, 'Задача в колонке «В работе»').click();
+  const dialog = page.getByRole('dialog');
+  const priority = dialog.getByRole('combobox', { name: 'Приоритет' });
+  await priority.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.isVisible(), true);
+  assert.equal(await priority.textContent(), 'Обычный');
+  await priority.click();
+  await page.getByRole('option', { name: 'Высокий' }).click();
+  await dialog.getByLabel('Название').fill('Новая задача');
+  await button(dialog, 'Создать').click();
+  await dialog.waitFor({ state: 'detached' });
+  const created = (await saved(page)).cards.find(card => card.title === 'Новая задача');
+  assert.deepEqual([created.boardId, created.stage, created.priority], ['second', 'working', 'high']);
+});
+
+test('local and proposed duplicate board names leave the workspace intact', async t => {
+  const page = await open(t);
+  await tab(page, 'board').click();
+  await page.getByLabel('Настройки доски').click();
+  await button(page, 'Новая доска').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Название').fill('  разработка  ');
+  await button(dialog, 'Создать').click();
+  await dialog.getByRole('alert').getByText('уже есть', { exact: false }).waitFor();
+  await button(dialog, 'Отмена').click();
+
+  await button(page, 'Секретарь').click();
+  await page.evaluate(() => {
+    localStorage.proposal = JSON.stringify({ revision: calls.at(-1).revision, reply: 'Правки', changes: [
+      { op: 'card.update', id: 'task', title: 'Не сохранять' }, { op: 'board.create', title: 'Разработка' },
+    ] });
+  });
+  await button(page, 'Забрать правки/отчёт').click();
+  await page.locator('.cab-toast-error').getByText('уже есть', { exact: false }).waitFor();
+  assert.deepEqual(await saved(page), initial);
+});
+
+test('a large context keeps the selected ticket within the native SDK byte limit', async t => {
+  const cards = Array.from({ length: 60 }, (_, i) => ({
+    ...task, id: 'c' + i, title: 'Карточка ' + i, description: 'План '.repeat(4000),
+  }));
+  cards.at(-1).details = {
+    ...task.details,
+    comments: Array.from({ length: 140 }, (_, i) => ({
+      id: 'comment-' + i, text: 'Текст '.repeat(250), createdAt: '2026-01-01',
+    })),
+  };
+  const page = await open(t, { state: { ...initial, cards } });
+  await tab(page, 'cards').click();
+  await button(page, cards.at(-1).title).click();
+  await button(page, 'Секретарь').click();
+  const request = await page.evaluate(() => calls.at(-1));
+  assert.ok(Buffer.byteLength(JSON.stringify(request)) <= 128 * 1024);
+  assert.equal(request.context.truncated, true);
+  const selected = request.context.workspace.cards.find(card => card.id === cards.at(-1).id);
+  assert.equal(selected.details.assignee, 'Ирина');
+  assert.equal(selected.details.comments.at(-1).id, 'comment-139');
+});
+
+test('an unchanged proposal survives remount and a failed native preview can retry', async t => {
+  const page = await open(t);
+  await button(page, 'Секретарь').click();
+  await page.evaluate(() => {
+    const trend = { title: 'Динамика', points: [
+      { label: 'Начало', value: 10000000000 }, { label: 'Конец', value: 10000000001 },
+    ] };
+    localStorage.proposal = JSON.stringify({ revision: calls.at(-1).revision, reply: 'Дашборд готов',
+      changes: [{ op: 'dashboard.create', title: 'Дашборд', data: { trend } }] });
+  });
+  await page.reload();
+  await button(page, 'Забрать правки/отчёт').click();
+  await button(page, 'Применить').click();
+  await page.evaluate(() => { window.failPreview = true; });
+  await button(page, 'Открыть дашборд').click();
+  await page.getByText('preview failed').waitFor();
+  await button(page, 'Открыть отчёт').click();
+  await page.waitForFunction(() => previews.length === 1);
+  const ticks = await page.evaluate(() => {
+    const report = new DOMParser().parseFromString(previews[0].html, 'text/html');
+    return [...report.querySelectorAll('.chart-scale span')].map(tick => tick.textContent);
+  });
+  assert.ok(ticks.length > 1);
+  assert.equal(new Set(ticks).size, ticks.length);
+  const workspace = await saved(page);
+  assert.equal(workspace.reports[0].id, workspace.homeReportId);
+});

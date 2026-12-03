@@ -154,20 +154,23 @@ function trendChart(chart: NonNullable<Dashboard['trend']>) {
     const middle = (before.x + point.x) / 2;
     path += ` C ${middle} ${before.y}, ${middle} ${point.y}, ${point.x} ${point.y}`;
   }
+  const tickLabels = ticks.map(value => numberFormat.format(value));
+  const format = new Set(tickLabels).size === ticks.length
+    ? numberFormat : new Intl.NumberFormat('ru-RU', { maximumSignificantDigits: 16 });
   const unit = chart.unit ? ` ${escape(chart.unit)}` : '';
-  const summary = points.map(point => `${point.label} — ${numberFormat.format(point.value)}${chart.unit ? ` ${chart.unit}` : ''}`).join(', ');
+  const summary = points.map(point => `${point.label} — ${format.format(point.value)}${chart.unit ? ` ${chart.unit}` : ''}`).join(', ');
   return `<article class="panel trend">
     <h2>${escape(chart.title)}</h2>
     ${chart.value ? `<p class="trend-value">${escape(chart.value)}</p>` : ''}
     ${chart.detail ? `<p class="trend-detail">${escape(chart.detail)}</p>` : ''}
     <div class="chart" style="--grid-step:${100 / (ticks.length - 1)}%">
-      <div class="chart-scale" aria-hidden="true">${ticks.map(value => `<span>${numberFormat.format(value)}${unit}</span>`).join('')}</div>
+      <div class="chart-scale" aria-hidden="true">${ticks.map(value => `<span>${format.format(value)}${unit}</span>`).join('')}</div>
       <div class="chart-plot">
         <svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" role="img" aria-label="${escape(summary)}">
           <defs><linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff88b6" stop-opacity=".40"/><stop offset="1" stop-color="#ff88b6" stop-opacity=".025"/></linearGradient></defs>
           <path class="chart-area" d="${path} L ${last.x} ${height} L ${first.x} ${height} Z" />
           <path class="chart-line" d="${path}" vector-effect="non-scaling-stroke" />
-          ${locations.map(({ x, y }, index) => `<circle class="${index === locations.length - 1 ? 'chart-last' : 'chart-point'}" cx="${x}" cy="${y}" r="${index === locations.length - 1 ? 5 : 3}"><title>${escape(points[index].label)} — ${numberFormat.format(points[index].value)}${unit}</title></circle>`).join('')}
+          ${locations.map(({ x, y }, index) => `<circle class="${index === locations.length - 1 ? 'chart-last' : 'chart-point'}" cx="${x}" cy="${y}" r="${index === locations.length - 1 ? 5 : 3}"><title>${escape(points[index].label)} — ${format.format(points[index].value)}${unit}</title></circle>`).join('')}
         </svg>
         <div class="chart-labels${points.length > 6 ? ' chart-labels-dense' : ''}" aria-hidden="true">${points.map(point => `<span>${escape(point.label)}</span>`).join('')}</div>
       </div>

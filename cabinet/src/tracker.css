@@ -188,7 +188,7 @@
 .cab-app .cab-primary:hover:not(:disabled) { background: var(--cab-primary-hover); }
 .cab-app .cab-filter-active { background: var(--cab-highlight); color: var(--cab-accent); border-color: #ad829a; }
 .cab-board-selector { position: relative; border-left: 1px solid var(--cab-line); padding-left: 18px; }
-.cab-board-selector select { appearance: none; height: 38px; width: clamp(116px, 12vw, 166px); padding-right: 31px; cursor: pointer; }
+.cab-board-selector .cab-select { appearance: none; height: 38px; width: clamp(116px, 12vw, 166px); padding-right: 31px; cursor: pointer; }
 .cab-board-selector > .cab-icon { position: absolute; right: 10px; top: 11px; pointer-events: none; }
 .cab-board-settings { position: relative; flex: 0 0 auto; }
 .cab-board-settings-toggle { list-style: none; width: 43px; padding-inline: 0; cursor: pointer; }
@@ -374,7 +374,7 @@
 .cab-ticket-open .cab-heading-actions { gap: 9px; }
 .cab-ticket-open .cab-search { width: clamp(112px, 13vw, 215px); }
 .cab-ticket-open .cab-board-selector { padding-inline-start: 12px; }
-.cab-ticket-open .cab-board-selector select { width: clamp(108px, 9vw, 152px); }
+.cab-ticket-open .cab-board-selector .cab-select { width: clamp(108px, 9vw, 152px); }
 .cab-ticket-open .cab-kanban {
   grid-template-columns: repeat(4, minmax(143px, 1fr));
   min-width: calc(602px + 2 * var(--cab-gutter));
@@ -519,3 +519,16 @@
   .cab-report-preview { height: max(220px, calc(100vh - 260px)); }
   .cab-dialog-footer { flex-wrap: wrap; }
 }
+
+.cab-select { text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cab-field > .cab-select::after, .cab-ticket-field > .cab-select::after { content: '⌄'; float: right; color: var(--cab-muted); }
+.cab-select-list {
+  position: fixed; inset: auto; margin: 0; overflow: auto; overscroll-behavior: contain;
+  box-sizing: border-box; padding: 4px; border: 1px solid var(--cab-control-line); border-radius: 8px;
+  background: var(--cab-raised); color: var(--cab-ink); box-shadow: 0 6px 20px #0006; font: 14px/1.35 var(--cab-font);
+}
+.cab-select-list [role=option] { padding: 7px 9px; border-radius: 5px; cursor: pointer; overflow-wrap: anywhere; }
+.cab-select-list [aria-selected=true] { color: var(--cab-accent); font-weight: 650; }
+.cab-select-list :is(.cab-option-active, [role=option]:hover) { background: var(--cab-highlight); outline: 1px solid var(--cab-control-line); }
+.cab-toast button { pointer-events: auto; }
+.cab-form-error button, .cab-ticket-notice button, .cab-toast button { display: block; margin-top: 5px; }

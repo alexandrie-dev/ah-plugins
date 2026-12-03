@@ -1,3 +1,4 @@
+import { createSelect } from './select.js';
 import {
   createId, PRIORITIES, recordTicketActivity, STATUSES, ticketLimits,
   type Board, type Card, type Priority, type Stage, type TicketEntry,
@@ -6,7 +7,8 @@ import styles from './ticket.css';
 
 interface TicketPanelOptions {
   card: Card;
-  boards: Board[];
+  boards(): Board[];
+  showFailure(container: HTMLElement, error: unknown): void;
   close(): void;
   commit(update: (card: Card) => void): Promise<Card>;
 }
@@ -39,14 +41,8 @@ function action(label: string, run: () => void, className = 'cab-ticket-button',
 }
 
 function namedSelect(label: string, value: string, choices: [string, string][]) {
-  const select = node('select', 'cab-ticket-input');
+  const select = createSelect(choices, value, 'cab-ticket-input');
   select.setAttribute('aria-label', label);
-  for (const [key, name] of choices) {
-    const option = node('option', '', name);
-    option.value = key;
-    select.append(option);
-  }
-  select.value = value;
   return select;
 }
 
@@ -97,7 +93,7 @@ function lines(value: string) {
   return [...new Set(value.split('\n').map(item => item.trim()).filter(Boolean))];
 }
 
-export function createTicketPanel({ card, boards, close, commit }: TicketPanelOptions): HTMLElement {
+export function createTicketPanel({ card, boards, close, commit, showFailure }: TicketPanelOptions): HTMLElement {
   const panel = node('aside', 'cab-ticket', node('style', '', styles));
   panel.setAttribute('aria-label', 'Карточка задачи');
 
@@ -108,7 +104,7 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
 
   let current = card;
   let saving = false;
-  let editing = false;
+  let editor: HTMLFormElement | undefined;
   let addingCheck = false;
   let checkDraft = '';
   let activeTab: Tab = 'comments';
@@ -138,9 +134,9 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
       setSaving(false);
       refresh(focus);
     } catch (error) {
-      notice.textContent = error instanceof Error ? error.message : 'Не удалось сохранить изменения.';
+      showFailure(notice, error);
       setSaving(false);
-      for (const select of sheet.querySelectorAll<HTMLSelectElement>('select[data-saved]')) select.value = select.dataset.saved ?? '';
+      for (const select of sheet.querySelectorAll<ReturnType<typeof createSelect>>('[data-saved]')) select.setValue(select.dataset.saved ?? '');
       for (const item of current.details?.checklist ?? []) {
         const check = sheet.querySelector<HTMLInputElement>(`[data-check-id="${item.id}"]`);
         if (check) check.checked = item.checked;
@@ -150,14 +146,14 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
   }
 
   function startEdit() {
-    if (saving) return;
-    editing = true;
+    if (saving || editor) return;
+    editor = editForm();
     notice.textContent = '';
     refresh('.cab-ticket-edit-title');
   }
 
   function stopEdit() {
-    editing = false;
+    editor = undefined;
     notice.textContent = '';
     refresh('.cab-ticket-options summary');
   }
@@ -257,7 +253,7 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
     progress.min = '0';
     progress.max = '100';
     progress.step = '1';
-    const board = namedSelect('Доска', base.boardId ?? '', [['', 'Без доски'], ...boards.map(item => [item.id, item.title] as [string, string])]);
+    const board = namedSelect('Доска', base.boardId ?? '', [['', 'Без доски'], ...boards().map(item => [item.id, item.title] as [string, string])]);
     const due = input('date', base.dueOn);
     const assignee = input('text', base.details?.assignee, ticketLimits.name);
     const people = textarea(base.details?.participants?.join('\n') ?? '', ticketLimits.participants * (ticketLimits.name + 1), 2);
@@ -309,7 +305,7 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
           if (tagsChanged) details.tags = tagList;
         }
         if (metadataChanged || changes.some(key => key !== 'boardId')) recordTicketActivity(target, 'Изменены реквизиты карточки');
-      }, () => { editing = false; }, '.cab-ticket-options summary');
+      }, () => { editor = undefined; }, '.cab-ticket-options summary');
     };
     return form;
   }
@@ -473,7 +469,9 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
 
   function render() {
     panel.dataset.stage = current.stage;
-    sheet.replaceChildren(headerControls(), editing ? editForm() : overview(), checklist(), conversation());
+    const focused = document.activeElement;
+    sheet.replaceChildren(headerControls(), editor ?? overview(), checklist(), conversation());
+    if (focused instanceof HTMLElement && editor?.contains(focused)) focused.focus({ preventScroll: true });
   }
 
   panel.onkeydown = event => {
@@ -484,7 +482,7 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
     if (menu) {
       menu.open = false;
       menu.querySelector('summary')?.focus();
-    } else if (editing) stopEdit();
+    } else if (editor) stopEdit();
     else if (addingCheck) {
       addingCheck = false;
       refresh('.cab-ticket-add-check-toggle');
@@ -494,8 +492,7 @@ export function createTicketPanel({ card, boards, close, commit }: TicketPanelOp
     const next = (event as CustomEvent<Card>).detail;
     if (next?.id !== current.id || next === current || saving) return;
     current = next;
-    if (editing) panel.dataset.stage = current.stage;
-    else refresh();
+    refresh();
   });
   render();
   return panel;

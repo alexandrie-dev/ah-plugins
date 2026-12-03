@@ -165,7 +165,6 @@
   pointer-events: none;
   content: '';
 }
-.cab-ticket-select-chip option { color: var(--cab-ink); background: var(--cab-card-field); }
 .cab-ticket-state .cab-ticket-status-dot {
   width: 16px;
   height: 16px;
