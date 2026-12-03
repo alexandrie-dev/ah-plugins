@@ -519,3 +519,13 @@
 .cab-select-list :is(.cab-option-active, [role=option]:hover) { background: var(--cab-highlight); outline: 1px solid var(--cab-control-line); }
 .cab-toast button { pointer-events: auto; }
 .cab-form-error button, .cab-ticket-notice button, .cab-toast button { display: block; margin-top: 5px; }
+
+.cab-editor-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; }
+.cab-editor-bar h2 { font-size: 17px; overflow-wrap: anywhere; }
+.cab-editor-bar .cab-toolbar-actions { flex-wrap: wrap; }
+.cab-report-fields { max-width: 860px; margin: 0 auto; padding: 18px var(--cab-gutter) 32px; }
+.cab-text-fields { display: grid; gap: 12px; }
+.cab-theme-toggle { display: flex; align-items: center; gap: 8px; }
+.cab-report-fields summary { cursor: pointer; }
+.cab-report-fields details[open] summary { margin-bottom: 8px; }
+.cab-hide-text { display: inline-flex; gap: 5px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--cab-secondary); }

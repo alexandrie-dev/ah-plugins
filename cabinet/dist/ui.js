@@ -1,3 +1,113 @@
+// src/report-theme.css
+var report_theme_default = "@media screen {\n  :root { color-scheme: dark; }\n  html, html body, body main {\n    background: #121216 !important;\n    color: #f5f4f8 !important;\n  }\n  body :is(h1,h2,h3,h4,h5,h6,p,dt,dd,li) { color: inherit !important; }\n  body a { color: #f6bfd4 !important; }\n  body :is(table, thead, tbody, tr) { background: #1a1a20 !important; color: #f5f4f8 !important; }\n  body :is(th,td) {\n    background-image: linear-gradient(#1a1a20bf, #1a1a20bf) !important;\n    color: #f5f4f8 !important;\n    border-color: #67616c !important;\n  }\n  body th { background-color: #483c49 !important; }\n  body .frame { border-color: #67616c !important; }\n}\n@media screen {\n  body td[class] { filter: saturate(2.6); }\n}\n";
+
+// src/report-editor.ts
+function reportFields(original) {
+  const panel = document.createElement("div");
+  panel.className = "cab-form cab-report-fields";
+  const themeToggle = document.createElement("input");
+  themeToggle.type = "checkbox";
+  const themeLabel = document.createElement("label");
+  themeLabel.className = "cab-theme-toggle";
+  themeLabel.append(themeToggle, "\u0422\u0451\u043C\u043D\u0430\u044F \u043F\u0430\u043B\u0438\u0442\u0440\u0430 \u041A\u0430\u0431\u0438\u043D\u0435\u0442\u0430");
+  const textFields = document.createElement("div");
+  textFields.className = "cab-text-fields";
+  const source = document.createElement("textarea");
+  source.className = "cab-input cab-html-input";
+  source.setAttribute("aria-label", "\u0418\u0441\u0445\u043E\u0434\u043D\u044B\u0439 HTML");
+  source.rows = 13;
+  source.spellcheck = false;
+  source.value = original;
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "\u0418\u0441\u0445\u043E\u0434\u043D\u044B\u0439 HTML";
+  details.append(summary, source);
+  panel.append(themeLabel, textFields, details);
+  let html = original;
+  let doc;
+  function serialize() {
+    const xml = new XMLSerializer();
+    html = Array.from(doc.childNodes, (child) => child === doc.documentElement ? doc.documentElement.outerHTML : xml.serializeToString(child)).join("");
+    source.value = html;
+  }
+  function readSource() {
+    doc = new DOMParser().parseFromString(html, "text/html");
+    themeToggle.checked = !!doc.head.querySelector("style[data-cabinet-report-theme]");
+    textFields.replaceChildren();
+    const counts = /* @__PURE__ */ new Map();
+    const cells = document.createElement("details");
+    const cellSummary = document.createElement("summary");
+    cellSummary.textContent = "\u042F\u0447\u0435\u0439\u043A\u0438 \u0442\u0430\u0431\u043B\u0438\u0446\u044B";
+    const cellFields = document.createElement("div");
+    cellFields.className = "cab-text-fields";
+    cells.append(cellSummary, cellFields);
+    let shown = 0;
+    for (const element of doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,th,td")) {
+      if (element.children.length || !element.textContent?.trim() || element.closest("[hidden]:not([data-cabinet-hidden]),noscript")) continue;
+      const cell = element.matches("th,td");
+      const kind = cell ? "\u042F\u0447\u0435\u0439\u043A\u0430" : element.matches("p") ? "\u0410\u0431\u0437\u0430\u0446" : "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A";
+      const index = (counts.get(kind) ?? 0) + 1;
+      counts.set(kind, index);
+      const label = document.createElement("label");
+      label.className = "cab-field";
+      const caption = document.createElement("span");
+      caption.className = "cab-field-label";
+      caption.textContent = kind + " " + index;
+      const control = document.createElement("textarea");
+      control.className = "cab-input";
+      control.rows = element.matches("p") ? 2 : 1;
+      control.value = element.textContent;
+      control.onchange = () => {
+        element.textContent = control.value;
+        if (!cell) element.toggleAttribute("hidden", !control.value.trim() || element.hasAttribute("data-cabinet-hidden"));
+        serialize();
+      };
+      label.append(caption, control);
+      const block = document.createElement("div");
+      block.append(label);
+      if (!cell) {
+        const visibility = document.createElement("label");
+        visibility.className = "cab-hide-text";
+        const hide = document.createElement("input");
+        hide.type = "checkbox";
+        hide.checked = element.hasAttribute("data-cabinet-hidden");
+        hide.setAttribute("aria-label", "\u0421\u043A\u0440\u044B\u0442\u044C " + kind.toLowerCase() + " " + index);
+        hide.onchange = () => {
+          element.toggleAttribute("data-cabinet-hidden", hide.checked);
+          element.toggleAttribute("hidden", hide.checked);
+          serialize();
+        };
+        visibility.append(hide, "\u0421\u043A\u0440\u044B\u0442\u044C");
+        block.append(visibility);
+      }
+      (cell ? cellFields : textFields).append(block);
+      if (++shown >= 160) {
+        const note = document.createElement("p");
+        note.textContent = "\u041E\u0441\u0442\u0430\u043B\u044C\u043D\u043E\u0439 \u0442\u0435\u043A\u0441\u0442 \u043C\u043E\u0436\u043D\u043E \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0432 \u0440\u0430\u0437\u0434\u0435\u043B\u0435 \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u044B\u0439 HTML\xBB.";
+        textFields.append(note);
+        break;
+      }
+    }
+    if (cellFields.childElementCount) textFields.append(cells);
+  }
+  source.onchange = () => {
+    html = source.value;
+    readSource();
+  };
+  themeToggle.onchange = () => {
+    doc.head.querySelector("style[data-cabinet-report-theme]")?.remove();
+    if (themeToggle.checked) {
+      const style = doc.createElement("style");
+      style.dataset.cabinetReportTheme = "";
+      style.textContent = report_theme_default;
+      doc.head.append(style);
+    }
+    serialize();
+  };
+  readSource();
+  return { panel, html: () => html };
+}
+
 // src/select.ts
 var nextId = 0;
 function createSelect(choices, value, className) {
@@ -2210,6 +2320,16 @@ var tracker_default = `:root {
 .cab-select-list :is(.cab-option-active, [role=option]:hover) { background: var(--cab-highlight); outline: 1px solid var(--cab-control-line); }
 .cab-toast button { pointer-events: auto; }
 .cab-form-error button, .cab-ticket-notice button, .cab-toast button { display: block; margin-top: 5px; }
+
+.cab-editor-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; }
+.cab-editor-bar h2 { font-size: 17px; overflow-wrap: anywhere; }
+.cab-editor-bar .cab-toolbar-actions { flex-wrap: wrap; }
+.cab-report-fields { max-width: 860px; margin: 0 auto; padding: 18px var(--cab-gutter) 32px; }
+.cab-text-fields { display: grid; gap: 12px; }
+.cab-theme-toggle { display: flex; align-items: center; gap: 8px; }
+.cab-report-fields summary { cursor: pointer; }
+.cab-report-fields details[open] summary { margin-bottom: 8px; }
+.cab-hide-text { display: inline-flex; gap: 5px; align-items: center; margin-top: 3px; font-size: 12px; color: var(--cab-secondary); }
 `;
 
 // src/ui.ts
@@ -2928,7 +3048,70 @@ function start(app, store, sdk) {
     documentView.setAttribute("aria-label", report.title);
     body.replaceChildren(documentView);
     body.scrollTop = 0;
+    const actions = toolbar.querySelector(".cab-toolbar-actions");
+    actions?.querySelector(".cab-edit-report")?.remove();
+    actions?.prepend(button("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", () => editReport(report), "cab-button cab-edit-report"));
     showPreview(documentView, report);
+  }
+  function editReport(report) {
+    stopPreview();
+    const fields = reportFields(report.html);
+    const error = node2("div", "cab-form-error");
+    error.setAttribute("role", "alert");
+    const toggle = button("\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440", togglePreview);
+    const cancel = button("\u041E\u0442\u043C\u0435\u043D\u0430", finish);
+    const save = button("\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C", async () => {
+      save.disabled = toggle.disabled = cancel.disabled = true;
+      fields.panel.inert = true;
+      try {
+        const html = fields.html();
+        await store.save((draft) => {
+          const target = draft.reports.find((item) => item.id === report.id);
+          if (!target || target.html !== report.html) throw new Error("\u041E\u0442\u0447\u0451\u0442 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0435\u0433\u043E \u0437\u0430\u043D\u043E\u0432\u043E.");
+          target.html = html;
+        });
+        finish();
+      } catch (failure) {
+        showFailure(error, failure);
+      } finally {
+        save.disabled = toggle.disabled = cancel.disabled = false;
+        fields.panel.inert = false;
+      }
+    }, "cab-button cab-primary");
+    const bar = node2(
+      "div",
+      "cab-editor-bar",
+      node2("h2", "", report.title),
+      node2("div", "cab-toolbar-actions", cancel, toggle, save)
+    );
+    toolbar.replaceChildren(bar, error);
+    body.replaceChildren(fields.panel);
+    body.scrollTop = 0;
+    fields.panel.querySelector("input")?.focus();
+    let previewing = false;
+    function togglePreview() {
+      if (previewing) {
+        stopPreview();
+        body.replaceChildren(fields.panel);
+        toggle.textContent = "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440";
+      } else {
+        const view = node2("section", "cab-document");
+        view.setAttribute("aria-label", "\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u043E\u0442\u0447\u0451\u0442\u0430");
+        body.replaceChildren(view);
+        showPreview(view, { ...report, html: fields.html() });
+        toggle.textContent = "\u041A \u043F\u0440\u0430\u0432\u043A\u0430\u043C";
+      }
+      previewing = !previewing;
+    }
+    function finish() {
+      stopPreview();
+      paint();
+      if (page === "home") {
+        const saved = store.state.reports.find((item) => item.id === report.id);
+        if (saved) paintDocument(saved);
+      }
+      toolbar.querySelector(".cab-edit-report")?.focus();
+    }
   }
   function paintReports() {
     const selected = store.state.reports.find((report) => report.id === selectedReport);

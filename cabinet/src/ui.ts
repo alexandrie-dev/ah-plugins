@@ -1,3 +1,4 @@
+import { reportFields } from './report-editor.js';
 import { createSelect } from './select.js';
 import { connectSecretaryChat, type WorkspaceSdk } from './secretary-chat.js';
 import { createTicketPanel } from './ticket.js';
@@ -712,7 +713,69 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     documentView.setAttribute('aria-label', report.title);
     body.replaceChildren(documentView);
     body.scrollTop = 0;
+    const actions = toolbar.querySelector('.cab-toolbar-actions');
+    actions?.querySelector('.cab-edit-report')?.remove();
+    actions?.prepend(button('Редактировать', () => editReport(report), 'cab-button cab-edit-report'));
     showPreview(documentView, report);
+  }
+
+  function editReport(report: Workspace['reports'][number]) {
+    stopPreview();
+    const fields = reportFields(report.html);
+    const error = node('div', 'cab-form-error');
+    error.setAttribute('role', 'alert');
+    const toggle = button('Предпросмотр', togglePreview);
+    const cancel = button('Отмена', finish);
+    const save = button('Сохранить', async () => {
+      save.disabled = toggle.disabled = cancel.disabled = true;
+      fields.panel.inert = true;
+      try {
+        const html = fields.html();
+        await store.save(draft => {
+          const target = draft.reports.find(item => item.id === report.id);
+          if (!target || target.html !== report.html) throw new Error('Отчёт изменился. Откройте его заново.');
+          target.html = html;
+        });
+        finish();
+      } catch (failure) {
+        showFailure(error, failure);
+      } finally {
+        save.disabled = toggle.disabled = cancel.disabled = false;
+        fields.panel.inert = false;
+      }
+    }, 'cab-button cab-primary');
+    const bar = node('div', 'cab-editor-bar', node('h2', '', report.title),
+      node('div', 'cab-toolbar-actions', cancel, toggle, save));
+    toolbar.replaceChildren(bar, error);
+    body.replaceChildren(fields.panel);
+    body.scrollTop = 0;
+    fields.panel.querySelector('input')?.focus();
+
+    let previewing = false;
+    function togglePreview() {
+      if (previewing) {
+        stopPreview();
+        body.replaceChildren(fields.panel);
+        toggle.textContent = 'Предпросмотр';
+      } else {
+        const view = node('section', 'cab-document');
+        view.setAttribute('aria-label', 'Предпросмотр отчёта');
+        body.replaceChildren(view);
+        showPreview(view, { ...report, html: fields.html() });
+        toggle.textContent = 'К правкам';
+      }
+      previewing = !previewing;
+    }
+
+    function finish() {
+      stopPreview();
+      paint();
+      if (page === 'home') {
+        const saved = store.state.reports.find(item => item.id === report.id);
+        if (saved) paintDocument(saved);
+      }
+      toolbar.querySelector<HTMLButtonElement>('.cab-edit-report')?.focus();
+    }
   }
 
   function paintReports() {

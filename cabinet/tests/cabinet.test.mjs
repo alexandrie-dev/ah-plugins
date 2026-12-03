@@ -219,6 +219,41 @@ test('open the sole report on entry and display a newly added report', async t =
   assert.equal(await page.evaluate(() => window.previewBounds), null);
 });
 
+test('edit and preview a saved dashboard, cancel a draft and keep its home assignment', async t => {
+  const report = {id:'strategy', title:'Стратегия', createdAt:'2026-01-01',
+    html:'<!doctype html><html lang="ru"><body><h1>План</h1><p>Инструкция</p><table><tr><td>Было</td></tr></table></body></html>'};
+  const page = await open(t, {state:{...initial,reports:[report],homeReportId:report.id}});
+  await button(page, 'Открыть дашборд').click();
+  await button(page, 'Редактировать').click();
+  await page.getByLabel('Скрыть абзац 1').check();
+  await page.getByLabel('Тёмная палитра Кабинета').check();
+  await page.getByText('Ячейки таблицы', {exact:true}).click();
+  await page.getByLabel('Ячейка 1', {exact:true}).fill('Стало');
+  await button(page, 'Предпросмотр').click();
+  const draft = await page.evaluate(() => previews.at(-1).html);
+  assert.match(draft, /<td>Стало<\/td>/);
+  assert.match(draft, /data-cabinet-report-theme/);
+  assert.match(draft, /<p[^>]*hidden[^>]*>Инструкция/);
+  assert.deepEqual((await saved(page)).reports, [report]);
+  await button(page, 'К правкам').click();
+  await button(page, 'Сохранить').click();
+  assert.equal((await saved(page)).reports[0].html, draft);
+  assert.equal((await saved(page)).homeReportId, report.id);
+  assert.equal(await page.evaluate(() => previews.at(-1).html), draft);
+  await tab(page, 'reports').click();
+  await button(page, 'Редактировать').click();
+  assert.equal(await page.getByLabel('Скрыть абзац 1').isChecked(), true);
+  await page.getByLabel('Скрыть абзац 1').uncheck();
+  await page.getByLabel('Тёмная палитра Кабинета').uncheck();
+  await button(page, 'Предпросмотр').click();
+  const restored = await page.evaluate(() => previews.at(-1).html);
+  assert.match(restored, /<p>Инструкция<\/p>/);
+  assert.doesNotMatch(restored, /data-cabinet-report-theme/);
+  await button(page, 'Отмена').click();
+  assert.equal(await page.evaluate(() => previews.at(-1).html), draft);
+  assert.equal((await saved(page)).reports[0].html, draft);
+});
+
 test('keyboard moves retain focus for successive moves', async t => {
   const page = await open(t,{state:{...initial,cards:[{...task,boardId:'main'}]}});
   await tab(page,'board').click();
