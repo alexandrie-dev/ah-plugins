@@ -1,4 +1,4 @@
-import { reportFields } from './report-editor.js';
+import { reportFields, reportPreviewHtml } from './report-editor.js';
 import { createSelect } from './select.js';
 import { connectSecretaryChat, type WorkspaceSdk } from './secretary-chat.js';
 import { createTicketPanel } from './ticket.js';
@@ -156,6 +156,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   let activeTicketSnapshot: Card | undefined;
   let refreshCardResults: (() => void) | undefined;
   let activeDialog: HTMLDialogElement | null = null;
+  let editingReport = false;
   const toolbar = node('header', 'cab-toolbar');
   const body = node('main', 'cab-content');
   const ticketRail = node('div', 'cab-ticket-rail');
@@ -181,8 +182,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     };
   });
   const reportApi = sdk?.reportPreview;
-  let currentPreview: HTMLElement | null = null;
-  let currentPreviewId = '';
+  let currentPreview: { element: HTMLElement; id: string; html: string } | null = null;
   let previewRequest = 0;
   const resizeObserver = new ResizeObserver(updatePreviewBounds);
   const viewport = body;
@@ -190,7 +190,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   window.addEventListener('resize', updatePreviewBounds);
 
   function previewBounds() {
-    const rectangle = currentPreview?.getBoundingClientRect();
+    const rectangle = currentPreview?.element.getBoundingClientRect();
     if (!rectangle) return null;
     const content = body.getBoundingClientRect();
     const x = Math.max(0, rectangle.left, content.left);
@@ -208,16 +208,15 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   function stopPreview() {
     if (!currentPreview) return;
     previewRequest++;
-    resizeObserver.unobserve(currentPreview);
+    resizeObserver.unobserve(currentPreview.element);
     currentPreview = null;
-    currentPreviewId = '';
     reportApi?.close();
   }
 
   function showPreview(element: HTMLElement, report: Workspace['reports'][number]) {
-    if (currentPreviewId === report.id && currentPreview) {
-      resizeObserver.unobserve(currentPreview);
-      currentPreview = element;
+    if (currentPreview?.id === report.id && currentPreview.html === report.html) {
+      resizeObserver.unobserve(currentPreview.element);
+      currentPreview.element = element;
       resizeObserver.observe(element);
       updatePreviewBounds();
       return;
@@ -227,8 +226,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       element.append(node('p', '', 'Для просмотра HTML нужен обновлённый HoH.'));
       return;
     }
-    currentPreview = element;
-    currentPreviewId = report.id;
+    currentPreview = { element, id: report.id, html: report.html };
     resizeObserver.observe(element);
     const request = ++previewRequest;
     const bounds = previewBounds();
@@ -237,11 +235,11 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       offerPreview(element, report);
       return;
     }
-    void reportApi.open({ html: report.html, bounds }).then(() => {
+    void reportApi.open({ html: reportPreviewHtml(report.html), bounds }).then(() => {
       if (request === previewRequest) updatePreviewBounds();
     }).catch(error => {
       if (request !== previewRequest) return;
-      const failedPreview = currentPreview;
+      const failedPreview = currentPreview?.element;
       stopPreview();
       if (failedPreview) {
         offerPreview(failedPreview, report);
@@ -270,6 +268,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       if (dialog) dialog.inert = true;
       try {
         await store.reload();
+        editingReport = false;
         activeDialog?.close();
         closeTicket(false);
         alerts.replaceChildren();
@@ -720,6 +719,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
   }
 
   function editReport(report: Workspace['reports'][number]) {
+    editingReport = true;
     stopPreview();
     const fields = reportFields(report.html);
     const error = node('div', 'cab-form-error');
@@ -768,9 +768,10 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
     }
 
     function finish() {
+      editingReport = false;
       stopPreview();
       paint();
-      if (page === 'home') {
+      if (page === 'home' && store.state.homeReportId === report.id) {
         const saved = store.state.reports.find(item => item.id === report.id);
         if (saved) paintDocument(saved);
       }
@@ -821,7 +822,7 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
         'Попросите секретаря собрать дашборд и примените его предложение. Последний подтверждённый дашборд появится здесь.')));
       return;
     }
-    if (currentPreview && currentPreviewId === report.id) {
+    if (currentPreview?.id === report.id) {
       paintDocument(report);
       return;
     }
@@ -846,8 +847,10 @@ function start(app: HTMLElement, store: WorkspaceStore, sdk?: WorkspaceSdk) {
       selectedReport = null;
       stopPreview();
     }
-    paintToolbar();
-    paintBody();
+    if (!editingReport) {
+      paintToolbar();
+      paintBody();
+    }
     syncTicket();
   }
 

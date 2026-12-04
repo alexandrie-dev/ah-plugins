@@ -1,5 +1,23 @@
 import theme from './report-theme.css';
 
+function serializeReport(doc: Document) {
+  // Preserve quirks mode, leading comments and the document's own head, scripts and attributes.
+  const xml = new XMLSerializer();
+  return Array.from(doc.childNodes, child => child === doc.documentElement
+    ? doc.documentElement.outerHTML : xml.serializeToString(child)).join('');
+}
+
+export function reportPreviewHtml(html: string) {
+  if (!/data-cabinet-hidden/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const hidden = doc.body.querySelectorAll(':is(h1,h2,h3,h4,h5,h6,p)[data-cabinet-hidden]');
+  if (!hidden.length) return html;
+  for (const element of hidden) {
+    if (element instanceof HTMLElement) element.style.setProperty('display', 'none', 'important');
+  }
+  return serializeReport(doc);
+}
+
 // Only plain text controls enter the plugin DOM. The report itself runs in the native report view.
 export function reportFields(original: string) {
   const panel = document.createElement('div');
@@ -27,10 +45,7 @@ export function reportFields(original: string) {
   let html = original;
   let doc: Document;
   function serialize() {
-    // Preserve quirks mode, leading comments and the document's own head, scripts and attributes.
-    const xml = new XMLSerializer();
-    html = Array.from(doc.childNodes, child => child === doc.documentElement
-      ? doc.documentElement.outerHTML : xml.serializeToString(child)).join('');
+    html = serializeReport(doc);
     source.value = html;
   }
 
@@ -47,30 +62,37 @@ export function reportFields(original: string) {
     cells.append(cellSummary, cellFields);
     let shown = 0;
     for (const element of doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,th,td')) {
-      if (element.children.length || !element.textContent?.trim()
-        || element.closest('[hidden]:not([data-cabinet-hidden]),noscript')) continue;
+      if (element.closest('[hidden]:not([data-cabinet-hidden]),noscript')) continue;
+      const paragraph = element.matches('p');
+      const formatted = element.childElementCount > 0;
+      const plain = !formatted && !!element.textContent?.trim();
+      if (!plain && !(paragraph && formatted)) continue;
       const cell = element.matches('th,td');
-      const kind = cell ? 'Ячейка' : element.matches('p') ? 'Абзац' : 'Заголовок';
+      const kind = cell ? 'Ячейка' : paragraph ? 'Абзац' : 'Заголовок';
       const index = (counts.get(kind) ?? 0) + 1;
       counts.set(kind, index);
-      const label = document.createElement('label');
-      label.className = 'cab-field';
+      const block = document.createElement('div');
       const caption = document.createElement('span');
       caption.className = 'cab-field-label';
       caption.textContent = kind + ' ' + index;
-      const control = document.createElement('textarea');
-      control.className = 'cab-input';
-      control.rows = element.matches('p') ? 2 : 1;
-      control.value = element.textContent;
-      control.onchange = () => {
-        // Clearing a paragraph removes its spacing. Empty table cells retain their position.
-        element.textContent = control.value;
-        if (!cell) element.toggleAttribute('hidden', !control.value.trim() || element.hasAttribute('data-cabinet-hidden'));
-        serialize();
-      };
-      label.append(caption, control);
-      const block = document.createElement('div');
-      block.append(label);
+      if (plain) {
+        const label = document.createElement('label');
+        label.className = 'cab-field';
+        const control = document.createElement('textarea');
+        control.className = 'cab-input';
+        control.rows = paragraph ? 2 : 1;
+        control.value = element.textContent ?? '';
+        control.onchange = () => {
+          // Clearing a paragraph removes its spacing. Empty table cells retain their position.
+          element.textContent = control.value;
+          if (!cell) element.toggleAttribute('hidden', !control.value.trim() || element.hasAttribute('data-cabinet-hidden'));
+          serialize();
+        };
+        label.append(caption, control);
+        block.append(label);
+      } else {
+        block.append(caption);
+      }
       if (!cell) {
         const visibility = document.createElement('label');
         visibility.className = 'cab-hide-text';

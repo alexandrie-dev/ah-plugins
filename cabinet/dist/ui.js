@@ -2,6 +2,20 @@
 var report_theme_default = "@media screen {\n  :root { color-scheme: dark; }\n  html, html body, body main {\n    background: #121216 !important;\n    color: #f5f4f8 !important;\n  }\n  body :is(h1,h2,h3,h4,h5,h6,p,dt,dd,li) { color: inherit !important; }\n  body a { color: #f6bfd4 !important; }\n  body :is(table, thead, tbody, tr) { background: #1a1a20 !important; color: #f5f4f8 !important; }\n  body :is(th,td) {\n    background-image: linear-gradient(#1a1a20bf, #1a1a20bf) !important;\n    color: #f5f4f8 !important;\n    border-color: #67616c !important;\n  }\n  body th { background-color: #483c49 !important; }\n  body .frame { border-color: #67616c !important; }\n}\n@media screen {\n  body td[class] { filter: saturate(2.6); }\n}\n";
 
 // src/report-editor.ts
+function serializeReport(doc) {
+  const xml = new XMLSerializer();
+  return Array.from(doc.childNodes, (child) => child === doc.documentElement ? doc.documentElement.outerHTML : xml.serializeToString(child)).join("");
+}
+function reportPreviewHtml(html) {
+  if (!/data-cabinet-hidden/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const hidden = doc.body.querySelectorAll(":is(h1,h2,h3,h4,h5,h6,p)[data-cabinet-hidden]");
+  if (!hidden.length) return html;
+  for (const element of hidden) {
+    if (element instanceof HTMLElement) element.style.setProperty("display", "none", "important");
+  }
+  return serializeReport(doc);
+}
 function reportFields(original) {
   const panel = document.createElement("div");
   panel.className = "cab-form cab-report-fields";
@@ -26,8 +40,7 @@ function reportFields(original) {
   let html = original;
   let doc;
   function serialize() {
-    const xml = new XMLSerializer();
-    html = Array.from(doc.childNodes, (child) => child === doc.documentElement ? doc.documentElement.outerHTML : xml.serializeToString(child)).join("");
+    html = serializeReport(doc);
     source.value = html;
   }
   function readSource() {
@@ -43,28 +56,36 @@ function reportFields(original) {
     cells.append(cellSummary, cellFields);
     let shown = 0;
     for (const element of doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,th,td")) {
-      if (element.children.length || !element.textContent?.trim() || element.closest("[hidden]:not([data-cabinet-hidden]),noscript")) continue;
+      if (element.closest("[hidden]:not([data-cabinet-hidden]),noscript")) continue;
+      const paragraph = element.matches("p");
+      const formatted = element.childElementCount > 0;
+      const plain = !formatted && !!element.textContent?.trim();
+      if (!plain && !(paragraph && formatted)) continue;
       const cell = element.matches("th,td");
-      const kind = cell ? "\u042F\u0447\u0435\u0439\u043A\u0430" : element.matches("p") ? "\u0410\u0431\u0437\u0430\u0446" : "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A";
+      const kind = cell ? "\u042F\u0447\u0435\u0439\u043A\u0430" : paragraph ? "\u0410\u0431\u0437\u0430\u0446" : "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A";
       const index = (counts.get(kind) ?? 0) + 1;
       counts.set(kind, index);
-      const label = document.createElement("label");
-      label.className = "cab-field";
+      const block = document.createElement("div");
       const caption = document.createElement("span");
       caption.className = "cab-field-label";
       caption.textContent = kind + " " + index;
-      const control = document.createElement("textarea");
-      control.className = "cab-input";
-      control.rows = element.matches("p") ? 2 : 1;
-      control.value = element.textContent;
-      control.onchange = () => {
-        element.textContent = control.value;
-        if (!cell) element.toggleAttribute("hidden", !control.value.trim() || element.hasAttribute("data-cabinet-hidden"));
-        serialize();
-      };
-      label.append(caption, control);
-      const block = document.createElement("div");
-      block.append(label);
+      if (plain) {
+        const label = document.createElement("label");
+        label.className = "cab-field";
+        const control = document.createElement("textarea");
+        control.className = "cab-input";
+        control.rows = paragraph ? 2 : 1;
+        control.value = element.textContent ?? "";
+        control.onchange = () => {
+          element.textContent = control.value;
+          if (!cell) element.toggleAttribute("hidden", !control.value.trim() || element.hasAttribute("data-cabinet-hidden"));
+          serialize();
+        };
+        label.append(caption, control);
+        block.append(label);
+      } else {
+        block.append(caption);
+      }
       if (!cell) {
         const visibility = document.createElement("label");
         visibility.className = "cab-hide-text";
@@ -2474,6 +2495,7 @@ function start(app, store, sdk) {
   let activeTicketSnapshot;
   let refreshCardResults;
   let activeDialog = null;
+  let editingReport = false;
   const toolbar = node2("header", "cab-toolbar");
   const body = node2("main", "cab-content");
   const ticketRail = node2("div", "cab-ticket-rail");
@@ -2502,14 +2524,13 @@ function start(app, store, sdk) {
   });
   const reportApi = sdk?.reportPreview;
   let currentPreview = null;
-  let currentPreviewId = "";
   let previewRequest = 0;
   const resizeObserver = new ResizeObserver(updatePreviewBounds);
   const viewport = body;
   viewport.addEventListener("scroll", updatePreviewBounds);
   window.addEventListener("resize", updatePreviewBounds);
   function previewBounds() {
-    const rectangle = currentPreview?.getBoundingClientRect();
+    const rectangle = currentPreview?.element.getBoundingClientRect();
     if (!rectangle) return null;
     const content = body.getBoundingClientRect();
     const x = Math.max(0, rectangle.left, content.left);
@@ -2525,15 +2546,14 @@ function start(app, store, sdk) {
   function stopPreview() {
     if (!currentPreview) return;
     previewRequest++;
-    resizeObserver.unobserve(currentPreview);
+    resizeObserver.unobserve(currentPreview.element);
     currentPreview = null;
-    currentPreviewId = "";
     reportApi?.close();
   }
   function showPreview(element, report) {
-    if (currentPreviewId === report.id && currentPreview) {
-      resizeObserver.unobserve(currentPreview);
-      currentPreview = element;
+    if (currentPreview?.id === report.id && currentPreview.html === report.html) {
+      resizeObserver.unobserve(currentPreview.element);
+      currentPreview.element = element;
       resizeObserver.observe(element);
       updatePreviewBounds();
       return;
@@ -2543,8 +2563,7 @@ function start(app, store, sdk) {
       element.append(node2("p", "", "\u0414\u043B\u044F \u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440\u0430 HTML \u043D\u0443\u0436\u0435\u043D \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D\u043D\u044B\u0439 HoH."));
       return;
     }
-    currentPreview = element;
-    currentPreviewId = report.id;
+    currentPreview = { element, id: report.id, html: report.html };
     resizeObserver.observe(element);
     const request = ++previewRequest;
     const bounds = previewBounds();
@@ -2553,11 +2572,11 @@ function start(app, store, sdk) {
       offerPreview(element, report);
       return;
     }
-    void reportApi.open({ html: report.html, bounds }).then(() => {
+    void reportApi.open({ html: reportPreviewHtml(report.html), bounds }).then(() => {
       if (request === previewRequest) updatePreviewBounds();
     }).catch((error) => {
       if (request !== previewRequest) return;
-      const failedPreview = currentPreview;
+      const failedPreview = currentPreview?.element;
       stopPreview();
       if (failedPreview) {
         offerPreview(failedPreview, report);
@@ -2584,6 +2603,7 @@ function start(app, store, sdk) {
       if (dialog) dialog.inert = true;
       try {
         await store.reload();
+        editingReport = false;
         activeDialog?.close();
         closeTicket(false);
         alerts.replaceChildren();
@@ -3054,6 +3074,7 @@ function start(app, store, sdk) {
     showPreview(documentView, report);
   }
   function editReport(report) {
+    editingReport = true;
     stopPreview();
     const fields = reportFields(report.html);
     const error = node2("div", "cab-form-error");
@@ -3104,9 +3125,10 @@ function start(app, store, sdk) {
       previewing = !previewing;
     }
     function finish() {
+      editingReport = false;
       stopPreview();
       paint();
-      if (page === "home") {
+      if (page === "home" && store.state.homeReportId === report.id) {
         const saved = store.state.reports.find((item) => item.id === report.id);
         if (saved) paintDocument(saved);
       }
@@ -3165,7 +3187,7 @@ function start(app, store, sdk) {
       )));
       return;
     }
-    if (currentPreview && currentPreviewId === report.id) {
+    if (currentPreview?.id === report.id) {
       paintDocument(report);
       return;
     }
@@ -3193,8 +3215,10 @@ function start(app, store, sdk) {
       selectedReport = null;
       stopPreview();
     }
-    paintToolbar();
-    paintBody();
+    if (!editingReport) {
+      paintToolbar();
+      paintBody();
+    }
     syncTicket();
   }
   function syncTicket() {

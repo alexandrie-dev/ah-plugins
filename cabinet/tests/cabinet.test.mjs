@@ -32,7 +32,10 @@ function mountFixture(mount) {
     },
     secretary: {
       async openChat(input) { window.calls.push(input); },
-      async getProposal() { return localStorage.proposal ?? null; },
+      async getProposal() {
+        if (window.delayProposal) await new Promise(resolve => { window.completeProposal = resolve; });
+        return localStorage.proposal ?? null;
+      },
     },
     reportPreview: {
       async open(input) {
@@ -237,8 +240,11 @@ test('edit and preview a saved dashboard, cancel a draft and keep its home assig
   assert.deepEqual((await saved(page)).reports, [report]);
   await button(page, 'К правкам').click();
   await button(page, 'Сохранить').click();
-  assert.equal((await saved(page)).reports[0].html, draft);
-  assert.equal((await saved(page)).homeReportId, report.id);
+  const workspace = await saved(page);
+  const savedHtml = workspace.reports[0].html;
+  assert.match(savedHtml, /<td>Стало<\/td>/);
+  assert.match(savedHtml, /<p[^>]*data-cabinet-hidden[^>]*>Инструкция/);
+  assert.equal(workspace.homeReportId, report.id);
   assert.equal(await page.evaluate(() => previews.at(-1).html), draft);
   await tab(page, 'reports').click();
   await button(page, 'Редактировать').click();
@@ -251,7 +257,112 @@ test('edit and preview a saved dashboard, cancel a draft and keep its home assig
   assert.doesNotMatch(restored, /data-cabinet-report-theme/);
   await button(page, 'Отмена').click();
   assert.equal(await page.evaluate(() => previews.at(-1).html), draft);
+  assert.equal((await saved(page)).reports[0].html, savedHtml);
+});
+
+test('reloading after a conflict replaces the draft preview with the saved report', async t => {
+  const report = {id: 'strategy', title: 'Стратегия', html: '<p>Сохранённое</p>', createdAt: '2026-01-01'};
+  const page = await open(t, {state: {...initial, reports: [report], homeReportId: report.id}});
+  await button(page, 'Открыть дашборд').click();
+  await button(page, 'Редактировать').click();
+  await page.getByLabel('Абзац 1', {exact: true}).fill('Черновик');
+  await button(page, 'Предпросмотр').click();
+  assert.match(await page.evaluate(() => previews.at(-1).html), /Черновик/);
+  const updatedHtml = '<p>Из другого окна</p>';
+  await page.evaluate(html => {
+    const workspace = JSON.parse(JSON.parse(localStorage.workspace).data);
+    workspace.reports[0].html = html;
+    localStorage.workspace = JSON.stringify({revision: 'newer', data: JSON.stringify(workspace)});
+  }, updatedHtml);
+  await button(page, 'Сохранить').click();
+  await button(page, 'Загрузить актуальные данные').click();
+  await button(page, 'Редактировать').waitFor();
+  assert.equal(await page.evaluate(() => previews.at(-1).html), updatedHtml);
+  assert.equal((await saved(page)).reports[0].html, updatedHtml);
+});
+
+test('applying a delayed secretary proposal preserves the report editor draft', async t => {
+  const report = {id: 'strategy', title: 'Стратегия', html: '<p>Сохранённое</p>', createdAt: '2026-01-01'};
+  const page = await open(t, {state: {...initial, reports: [report]}});
+  await tab(page, 'reports').click();
+  await button(page, 'Секретарь').click();
+  await page.evaluate(() => {
+    window.delayProposal = true;
+    localStorage.proposal = JSON.stringify({
+      revision: calls.at(-1).revision, reply: 'Правки',
+      changes: [{op: 'card.update', id: 'task', title: 'Из секретаря'}],
+    });
+  });
+  await button(page, 'Забрать правки/отчёт').click();
+  await page.waitForFunction(() => typeof window.completeProposal === 'function');
+  await button(page, 'Редактировать').click();
+  const paragraph = page.getByLabel('Абзац 1', {exact: true});
+  await paragraph.fill('Черновик');
+  await button(page, 'Предпросмотр').click();
+  const draft = await page.evaluate(() => previews.at(-1).html);
+  await page.evaluate(() => window.completeProposal());
+  const dialog = page.getByRole('dialog', {name: 'Предложение секретаря'});
+  await button(dialog, 'Применить').click();
+  await dialog.waitFor({state: 'detached'});
+  assert.equal((await saved(page)).cards[0].title, 'Из секретаря');
+  assert.equal(await page.evaluate(() => previews.at(-1).html), draft);
+  await button(page, 'К правкам').click();
+  assert.equal(await paragraph.inputValue(), 'Черновик');
+  await button(page, 'Сохранить').click();
+  await button(page, 'Редактировать').waitFor();
   assert.equal((await saved(page)).reports[0].html, draft);
+});
+
+function previewParagraph(page) {
+  return page.evaluate(async () => {
+    const frame = document.createElement('iframe');
+    const loaded = new Promise(resolve => { frame.onload = resolve; });
+    frame.srcdoc = previews.at(-1).html;
+    document.body.append(frame);
+    await loaded;
+    const paragraph = frame.contentDocument.querySelector('.period');
+    const result = {
+      display: frame.contentWindow.getComputedStyle(paragraph).display,
+      markup: paragraph.innerHTML,
+    };
+    frame.remove();
+    return result;
+  });
+}
+
+test('a saved Cabinet-hidden paragraph stays hidden despite report display rules', async t => {
+  const report = {id: 'strategy', title: 'Стратегия', createdAt: '2026-01-01',
+    html: '<style>.period { display: flex }</style><p class="period" data-cabinet-hidden hidden>Декабрь</p>'};
+  const page = await open(t, {state: {...initial, reports: [report]}});
+  await tab(page, 'reports').click();
+  await assertDocumentFillsPage(page);
+  assert.equal((await previewParagraph(page)).display, 'none');
+  assert.equal((await saved(page)).reports[0].html, report.html);
+});
+
+test('hide and show a formatted paragraph without losing its markup or display style', async t => {
+  const markup = '<span class="icon" aria-hidden="true">▣</span><strong>Декабрь</strong>';
+  const report = {id: 'strategy', title: 'Стратегия', createdAt: '2026-01-01',
+    html: '<p class="period" style="display: flex !important">' + markup + '</p>'};
+  const page = await open(t, {state: {...initial, reports: [report]}});
+  await tab(page, 'reports').click();
+  await button(page, 'Редактировать').click();
+  assert.equal(await page.getByLabel('Абзац 1', {exact: true}).count(), 0);
+  const hide = page.getByLabel('Скрыть абзац 1');
+  await hide.check();
+  await page.getByLabel('Тёмная палитра Кабинета').check();
+  await button(page, 'Предпросмотр').click();
+  assert.deepEqual(await previewParagraph(page), {display: 'none', markup});
+  await button(page, 'Сохранить').click();
+  await button(page, 'Редактировать').click();
+  assert.equal(await hide.isChecked(), true);
+  await page.getByLabel('Тёмная палитра Кабинета').uncheck();
+  await button(page, 'Предпросмотр').click();
+  assert.deepEqual(await previewParagraph(page), {display: 'none', markup});
+  await button(page, 'К правкам').click();
+  await hide.uncheck();
+  await button(page, 'Предпросмотр').click();
+  assert.deepEqual(await previewParagraph(page), {display: 'flex', markup});
 });
 
 test('keyboard moves retain focus for successive moves', async t => {
