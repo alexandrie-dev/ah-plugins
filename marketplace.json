@@ -4,8 +4,8 @@
     "name": "Cabinet",
     "description": "An executive workspace for tracking projects and working with your AI secretary.",
     "version": "0.0.6",
-    "commit": "ff1fe1583e44c465a96e899186cbd1464a81c468",
-    "digest": "sha256:ad57321b06cbe2f4455b49cb697a1a1c6fb223018ecb74075c5db5e0a5ec0a03",
+    "commit": "6a08a62a8b286675b6c19305dfe9c30fa582ee45",
+    "digest": "sha256:17018e2bfa6a478f94e07d803bf4524939cf2e66f58d7c1b4c2ec8224a5a44c6",
     "permissions": ["page", "secretaryChat", "storage", "reportPreview"],
     "previousDigests": [
       "sha256:225a7adfacbf38e4dfba77e85ccbd11e134e3389d201c9914d0e600a996e1e9a",
