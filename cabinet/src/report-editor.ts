@@ -1,5 +1,11 @@
 import theme from './report-theme.css';
 
+const textBlocks = 'h1,h2,h3,h4,h5,h6,p';
+const hideMarker = 'data-cabinet-hidden';
+const clearedMarker = 'data-cabinet-cleared';
+const cabinetHidden = `:is([${hideMarker}],[${clearedMarker}])`;
+const themeStyle = 'style[data-cabinet-report-theme]';
+
 function serializeReport(doc: Document) {
   // Preserve quirks mode, leading comments and the document's own head, scripts and attributes.
   const xml = new XMLSerializer();
@@ -7,11 +13,18 @@ function serializeReport(doc: Document) {
     ? doc.documentElement.outerHTML : xml.serializeToString(child)).join('');
 }
 
+function syncVisibility(element: Element) {
+  element.toggleAttribute('hidden', element.matches(cabinetHidden));
+}
+
 export function reportPreviewHtml(html: string) {
-  if (!/data-cabinet-hidden/i.test(html)) return html;
+  if (!/data-cabinet-(hidden|cleared|report-theme)/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  const hidden = doc.body.querySelectorAll(':is(h1,h2,h3,h4,h5,h6,p)[data-cabinet-hidden]');
-  if (!hidden.length) return html;
+  const hidden = doc.body.querySelectorAll(`:is(${textBlocks})${cabinetHidden}`);
+  const style = doc.head.querySelector(themeStyle);
+  const updateTheme = style && style.textContent !== theme;
+  if (!hidden.length && !updateTheme) return html;
+  if (updateTheme) style.textContent = theme;
   for (const element of hidden) {
     if (element instanceof HTMLElement) element.style.setProperty('display', 'none', 'important');
   }
@@ -51,7 +64,7 @@ export function reportFields(original: string) {
 
   function readSource() {
     doc = new DOMParser().parseFromString(html, 'text/html');
-    themeToggle.checked = !!doc.head.querySelector('style[data-cabinet-report-theme]');
+    themeToggle.checked = !!doc.head.querySelector(themeStyle);
     textFields.replaceChildren();
     const counts = new Map<string, number>();
     const cells = document.createElement('details');
@@ -61,13 +74,13 @@ export function reportFields(original: string) {
     cellFields.className = 'cab-text-fields';
     cells.append(cellSummary, cellFields);
     let shown = 0;
-    for (const element of doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6,p,th,td')) {
-      if (element.closest('[hidden]:not([data-cabinet-hidden]),noscript')) continue;
+    for (const element of doc.body.querySelectorAll(`${textBlocks},th,td`)) {
+      if (element.closest(`[hidden]:not(${cabinetHidden}),noscript`)) continue;
       const paragraph = element.matches('p');
-      const formatted = element.childElementCount > 0;
-      const plain = !formatted && !!element.textContent?.trim();
-      if (!plain && !(paragraph && formatted)) continue;
       const cell = element.matches('th,td');
+      const formatted = element.childElementCount > 0;
+      const plain = !formatted && (cell || element.matches(cabinetHidden) || !!element.textContent?.trim());
+      if (!plain && !(paragraph && formatted)) continue;
       const kind = cell ? 'Ячейка' : paragraph ? 'Абзац' : 'Заголовок';
       const index = (counts.get(kind) ?? 0) + 1;
       counts.set(kind, index);
@@ -83,9 +96,11 @@ export function reportFields(original: string) {
         control.rows = paragraph ? 2 : 1;
         control.value = element.textContent ?? '';
         control.onchange = () => {
-          // Clearing a paragraph removes its spacing. Empty table cells retain their position.
           element.textContent = control.value;
-          if (!cell) element.toggleAttribute('hidden', !control.value.trim() || element.hasAttribute('data-cabinet-hidden'));
+          if (!cell) {
+            element.toggleAttribute(clearedMarker, !control.value.trim());
+            syncVisibility(element);
+          }
           serialize();
         };
         label.append(caption, control);
@@ -98,11 +113,11 @@ export function reportFields(original: string) {
         visibility.className = 'cab-hide-text';
         const hide = document.createElement('input');
         hide.type = 'checkbox';
-        hide.checked = element.hasAttribute('data-cabinet-hidden');
+        hide.checked = element.hasAttribute(hideMarker);
         hide.setAttribute('aria-label', 'Скрыть ' + kind.toLowerCase() + ' ' + index);
         hide.onchange = () => {
-          element.toggleAttribute('data-cabinet-hidden', hide.checked);
-          element.toggleAttribute('hidden', hide.checked);
+          element.toggleAttribute(hideMarker, hide.checked);
+          syncVisibility(element);
           serialize();
         };
         visibility.append(hide, 'Скрыть');
@@ -124,7 +139,7 @@ export function reportFields(original: string) {
     readSource();
   };
   themeToggle.onchange = () => {
-    doc.head.querySelector('style[data-cabinet-report-theme]')?.remove();
+    doc.head.querySelector(themeStyle)?.remove();
     if (themeToggle.checked) {
       const style = doc.createElement('style');
       style.dataset.cabinetReportTheme = '';

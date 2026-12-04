@@ -1,16 +1,27 @@
 // src/report-theme.css
-var report_theme_default = "@media screen {\n  :root { color-scheme: dark; }\n  html, html body, body main {\n    background: #121216 !important;\n    color: #f5f4f8 !important;\n  }\n  body :is(h1,h2,h3,h4,h5,h6,p,dt,dd,li) { color: inherit !important; }\n  body a { color: #f6bfd4 !important; }\n  body :is(table, thead, tbody, tr) { background: #1a1a20 !important; color: #f5f4f8 !important; }\n  body :is(th,td) {\n    background-image: linear-gradient(#1a1a20bf, #1a1a20bf) !important;\n    color: #f5f4f8 !important;\n    border-color: #67616c !important;\n  }\n  body th { background-color: #483c49 !important; }\n  body .frame { border-color: #67616c !important; }\n}\n@media screen {\n  body td[class] { filter: saturate(2.6); }\n}\n";
+var report_theme_default = "@media screen {\n  :root { color-scheme: dark; }\n  html, html body, body main {\n    background: #121216 !important;\n    color: #f5f4f8 !important;\n  }\n  body :is(article, section, table, thead, tbody, tr) {\n    background: #1a1a20 !important;\n    color: #f5f4f8 !important;\n  }\n  body :is(h1,h2,h3,h4,h5,h6,p,dt,dd,li) { color: inherit !important; }\n  body a { color: #f6bfd4 !important; }\n  body :is(th,td) {\n    background-image: linear-gradient(#1a1a20bf, #1a1a20bf) !important;\n    color: #f5f4f8 !important;\n    border-color: #67616c !important;\n  }\n  body th { background-color: #483c49 !important; }\n  body .frame { border-color: #67616c !important; }\n}\n@media screen {\n  body td[class] { filter: saturate(2.6); }\n}\n";
 
 // src/report-editor.ts
+var textBlocks = "h1,h2,h3,h4,h5,h6,p";
+var hideMarker = "data-cabinet-hidden";
+var clearedMarker = "data-cabinet-cleared";
+var cabinetHidden = `:is([${hideMarker}],[${clearedMarker}])`;
+var themeStyle = "style[data-cabinet-report-theme]";
 function serializeReport(doc) {
   const xml = new XMLSerializer();
   return Array.from(doc.childNodes, (child) => child === doc.documentElement ? doc.documentElement.outerHTML : xml.serializeToString(child)).join("");
 }
+function syncVisibility(element) {
+  element.toggleAttribute("hidden", element.matches(cabinetHidden));
+}
 function reportPreviewHtml(html) {
-  if (!/data-cabinet-hidden/i.test(html)) return html;
+  if (!/data-cabinet-(hidden|cleared|report-theme)/i.test(html)) return html;
   const doc = new DOMParser().parseFromString(html, "text/html");
-  const hidden = doc.body.querySelectorAll(":is(h1,h2,h3,h4,h5,h6,p)[data-cabinet-hidden]");
-  if (!hidden.length) return html;
+  const hidden = doc.body.querySelectorAll(`:is(${textBlocks})${cabinetHidden}`);
+  const style = doc.head.querySelector(themeStyle);
+  const updateTheme = style && style.textContent !== report_theme_default;
+  if (!hidden.length && !updateTheme) return html;
+  if (updateTheme) style.textContent = report_theme_default;
   for (const element of hidden) {
     if (element instanceof HTMLElement) element.style.setProperty("display", "none", "important");
   }
@@ -45,7 +56,7 @@ function reportFields(original) {
   }
   function readSource() {
     doc = new DOMParser().parseFromString(html, "text/html");
-    themeToggle.checked = !!doc.head.querySelector("style[data-cabinet-report-theme]");
+    themeToggle.checked = !!doc.head.querySelector(themeStyle);
     textFields.replaceChildren();
     const counts = /* @__PURE__ */ new Map();
     const cells = document.createElement("details");
@@ -55,13 +66,13 @@ function reportFields(original) {
     cellFields.className = "cab-text-fields";
     cells.append(cellSummary, cellFields);
     let shown = 0;
-    for (const element of doc.body.querySelectorAll("h1,h2,h3,h4,h5,h6,p,th,td")) {
-      if (element.closest("[hidden]:not([data-cabinet-hidden]),noscript")) continue;
+    for (const element of doc.body.querySelectorAll(`${textBlocks},th,td`)) {
+      if (element.closest(`[hidden]:not(${cabinetHidden}),noscript`)) continue;
       const paragraph = element.matches("p");
-      const formatted = element.childElementCount > 0;
-      const plain = !formatted && !!element.textContent?.trim();
-      if (!plain && !(paragraph && formatted)) continue;
       const cell = element.matches("th,td");
+      const formatted = element.childElementCount > 0;
+      const plain = !formatted && (cell || element.matches(cabinetHidden) || !!element.textContent?.trim());
+      if (!plain && !(paragraph && formatted)) continue;
       const kind = cell ? "\u042F\u0447\u0435\u0439\u043A\u0430" : paragraph ? "\u0410\u0431\u0437\u0430\u0446" : "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A";
       const index = (counts.get(kind) ?? 0) + 1;
       counts.set(kind, index);
@@ -78,7 +89,10 @@ function reportFields(original) {
         control.value = element.textContent ?? "";
         control.onchange = () => {
           element.textContent = control.value;
-          if (!cell) element.toggleAttribute("hidden", !control.value.trim() || element.hasAttribute("data-cabinet-hidden"));
+          if (!cell) {
+            element.toggleAttribute(clearedMarker, !control.value.trim());
+            syncVisibility(element);
+          }
           serialize();
         };
         label.append(caption, control);
@@ -91,11 +105,11 @@ function reportFields(original) {
         visibility.className = "cab-hide-text";
         const hide = document.createElement("input");
         hide.type = "checkbox";
-        hide.checked = element.hasAttribute("data-cabinet-hidden");
+        hide.checked = element.hasAttribute(hideMarker);
         hide.setAttribute("aria-label", "\u0421\u043A\u0440\u044B\u0442\u044C " + kind.toLowerCase() + " " + index);
         hide.onchange = () => {
-          element.toggleAttribute("data-cabinet-hidden", hide.checked);
-          element.toggleAttribute("hidden", hide.checked);
+          element.toggleAttribute(hideMarker, hide.checked);
+          syncVisibility(element);
           serialize();
         };
         visibility.append(hide, "\u0421\u043A\u0440\u044B\u0442\u044C");
@@ -116,7 +130,7 @@ function reportFields(original) {
     readSource();
   };
   themeToggle.onchange = () => {
-    doc.head.querySelector("style[data-cabinet-report-theme]")?.remove();
+    doc.head.querySelector(themeStyle)?.remove();
     if (themeToggle.checked) {
       const style = doc.createElement("style");
       style.dataset.cabinetReportTheme = "";

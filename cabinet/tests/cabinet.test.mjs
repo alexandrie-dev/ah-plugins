@@ -313,21 +313,27 @@ test('applying a delayed secretary proposal preserves the report editor draft', 
   assert.equal((await saved(page)).reports[0].html, draft);
 });
 
-function previewParagraph(page) {
-  return page.evaluate(async () => {
+async function previewFrame(page) {
+  await page.evaluate(async () => {
+    document.getElementById('report-preview-test')?.remove();
     const frame = document.createElement('iframe');
+    frame.id = 'report-preview-test';
+    frame.style.position = 'absolute';
+    frame.style.left = '-1000px';
     const loaded = new Promise(resolve => { frame.onload = resolve; });
     frame.srcdoc = previews.at(-1).html;
     document.body.append(frame);
     await loaded;
-    const paragraph = frame.contentDocument.querySelector('.period');
-    const result = {
-      display: frame.contentWindow.getComputedStyle(paragraph).display,
-      markup: paragraph.innerHTML,
-    };
-    frame.remove();
-    return result;
   });
+  return page.frameLocator('#report-preview-test');
+}
+
+async function previewParagraph(page) {
+  const frame = await previewFrame(page);
+  return frame.locator('.period').evaluate(paragraph => ({
+    display: getComputedStyle(paragraph).display,
+    markup: paragraph.innerHTML,
+  }));
 }
 
 test('a saved Cabinet-hidden paragraph stays hidden despite report display rules', async t => {
@@ -363,6 +369,75 @@ test('hide and show a formatted paragraph without losing its markup or display s
   await hide.uncheck();
   await button(page, 'Предпросмотр').click();
   assert.deepEqual(await previewParagraph(page), {display: 'flex', markup});
+});
+
+test('cleared report text stays editable without exposing originally hidden content', async t => {
+  const report = {id: 'strategy', title: 'Стратегия', createdAt: '2026-01-01',
+    html: '<p hidden>Скрытый текст</p><p class="period" style="display: flex">Декабрь</p>' +
+      '<table><tr><th>Месяц</th><td>12</td><td></td></tr></table>'};
+  const page = await open(t, {state: {...initial, reports: [report]}});
+  const paragraph = page.getByLabel('Абзац 1', {exact: true});
+  const hide = page.getByLabel('Скрыть абзац 1');
+  const cell = page.getByLabel('Ячейка 2', {exact: true});
+  const emptyCell = page.getByLabel('Ячейка 3', {exact: true});
+  await tab(page, 'reports').click();
+  await button(page, 'Редактировать').click();
+  assert.equal(await paragraph.inputValue(), 'Декабрь');
+  await paragraph.fill('');
+  await page.getByText('Ячейки таблицы', {exact: true}).click();
+  await cell.fill('');
+  await button(page, 'Сохранить').click();
+  await button(page, 'Редактировать').click();
+  assert.equal(await paragraph.inputValue(), '');
+  assert.equal(await hide.isChecked(), false);
+  await hide.check();
+  await hide.uncheck();
+  await button(page, 'Предпросмотр').click();
+  assert.equal((await previewParagraph(page)).display, 'none');
+  await button(page, 'К правкам').click();
+  await paragraph.fill('Январь');
+  await page.getByText('Ячейки таблицы', {exact: true}).click();
+  assert.equal(await cell.inputValue(), '');
+  assert.equal(await emptyCell.inputValue(), '');
+  await cell.fill('1');
+  await emptyCell.fill('2026');
+  await button(page, 'Сохранить').click();
+  await button(page, 'Редактировать').waitFor();
+  assert.deepEqual(await previewParagraph(page), {display: 'flex', markup: 'Январь'});
+  const html = (await saved(page)).reports[0].html;
+  assert.match(html, /<p hidden="">Скрытый текст<\/p>/);
+  assert.match(html, /<td>1<\/td><td>2026<\/td>/);
+});
+
+test('the dark report palette keeps text readable on article and section panels', async t => {
+  const legacyTheme = '<style data-cabinet-report-theme>body { color: #f5f4f8 !important } ' +
+    'body p { color: inherit !important }</style>';
+  const report = {id: 'strategy', title: 'Стратегия', createdAt: '2026-01-01',
+    html: '<style>article, section { background: white } p { color: #222 }</style>' + legacyTheme +
+      '<article><p>Обзор</p></article><section><p>Декабрь</p></section>'};
+  const page = await open(t, {state: {...initial, reports: [report]}});
+  async function panelColors() {
+    const frame = await previewFrame(page);
+    return frame.locator('article, section').evaluateAll(panels => panels.map(panel => ({
+      background: getComputedStyle(panel).backgroundColor,
+      color: getComputedStyle(panel.querySelector('p')).color,
+    })));
+  }
+  const dark = {background: 'rgb(26, 26, 32)', color: 'rgb(245, 244, 248)'};
+  const original = {background: 'rgb(255, 255, 255)', color: 'rgb(34, 34, 34)'};
+  await tab(page, 'reports').click();
+  await assertDocumentFillsPage(page);
+  assert.deepEqual(await panelColors(), [dark, dark]);
+  assert.equal((await saved(page)).reports[0].html, report.html);
+  await button(page, 'Редактировать').click();
+  const theme = page.getByLabel('Тёмная палитра Кабинета');
+  await theme.uncheck();
+  await button(page, 'Предпросмотр').click();
+  assert.deepEqual(await panelColors(), [original, original]);
+  await button(page, 'К правкам').click();
+  await theme.check();
+  await button(page, 'Предпросмотр').click();
+  assert.deepEqual(await panelColors(), [dark, dark]);
 });
 
 test('keyboard moves retain focus for successive moves', async t => {

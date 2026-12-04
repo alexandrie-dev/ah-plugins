@@ -4,9 +4,12 @@
     background: #121216 !important;
     color: #f5f4f8 !important;
   }
+  body :is(article, section, table, thead, tbody, tr) {
+    background: #1a1a20 !important;
+    color: #f5f4f8 !important;
+  }
   body :is(h1,h2,h3,h4,h5,h6,p,dt,dd,li) { color: inherit !important; }
   body a { color: #f6bfd4 !important; }
-  body :is(table, thead, tbody, tr) { background: #1a1a20 !important; color: #f5f4f8 !important; }
   body :is(th,td) {
     background-image: linear-gradient(#1a1a20bf, #1a1a20bf) !important;
     color: #f5f4f8 !important;
