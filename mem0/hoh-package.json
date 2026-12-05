@@ -1,0 +1,34 @@
+{
+  "formatVersion": 2,
+  "id": "mem0",
+  "version": "0.1.0",
+  "ui": {
+    "entry": "dist/ui.js"
+  },
+  "requestedPermissions": {
+    "ui": [
+      "page"
+    ]
+  },
+  "contributes": {
+    "ui": {
+      "pages": [
+        {
+          "id": "main",
+          "name": "Mem0 Memory",
+          "handler": "mount"
+        }
+      ]
+    }
+  },
+  "requires": {
+    "services": {
+      "ui": {
+        "protocolVersions": [
+          1
+        ]
+      }
+    }
+  },
+  "digest": "sha256:8bd17259f38a3ad4985e8d3dcbceeade59c67d4c20e82634e151d49f3caef134"
+}
