@@ -8,21 +8,22 @@ project rules from the Atelier engine data folder.
 
 ## Install
 
-Use an Atelier build for Linux with external memory provider protocol v1. The
-published Linux x86_64 executable requires glibc 2.38 or newer. You can build the
-service from source on other compatible systems.
+Open **Plugins → Marketplace → Mem0 Memory** in a compatible Atelier build on
+Linux x86-64 or ARM64, macOS Apple Silicon, or Windows x64. Enter the URL of your
+[Mem0 REST API](https://docs.mem0.ai/open-source/features/rest-api) and, if your
+server requires a key, the name of its stored credential, such as `MEM0_API_KEY`. Click **Set up Mem0**.
+Atelier displays the commands as it downloads the matching release, verifies and
+extracts the executable, and starts the service for the current profile. Pi and
+Codex use the same service and the same project memory in that profile.
 
-1. Download and extract the [Mem0 release archive](https://github.com/alexandrie-dev/ah-plugins/releases/tag/mem0-v0.1.0).
-   Install **Mem0 Memory** from Marketplace or select the extracted `mem0` folder
-   in **Plugins → Install from folder**.
-2. Set up a [Mem0 OSS REST server](https://docs.mem0.ai/open-source/features/rest-api)
-   and create `atelier-memory.json` in the Atelier engine data folder. A typical
-   Linux location is `~/.local/share/local.hoh.desktop/engine`.
-3. Run the service from the extracted archive. Keep the service running and
-   restart Atelier to load the registration.
+For manual setup on Linux or macOS with provider protocol v1, download and
+extract the [release archive](https://github.com/alexandrie-dev/ah-plugins/releases/tag/mem0-v0.1.1),
+install the extracted folder in **Plugins → Install from folder** on Linux, and create `atelier-memory.json` in the active engine data folder.
+Pass that exact folder to the service, then restart Atelier. On macOS use
+`--standalone` for manual Unix-socket registration.
 
 ```sh
-./mem0/bin/atelier-mem0 serve "${XDG_DATA_HOME:-$HOME/.local/share}/local.hoh.desktop/engine"
+./mem0/bin/atelier-mem0 serve "/path/to/active/Atelier/engine"
 ```
 
 ```json
@@ -43,7 +44,8 @@ service from source on other compatible systems.
 
 Save the Mem0 key under `credentialRef` in the `refs` section of the engine's
 `.credentials.yaml`, or supply it in the environment when starting Atelier.
-Atelier passes that key through a private Unix socket for Mem0 requests. Omit the
+Atelier passes that key through private child-process pipes in managed setup or
+through a private Unix socket in manual setup. Omit the
 reference for a Mem0 server with authentication disabled. Use HTTPS for addresses
 outside loopback.
 
@@ -63,9 +65,11 @@ the service and Atelier after editing `atelier-memory.json`.
 
 ## Registration and migration
 
-The service creates `atelier-memory.sock` and `atelier-memory-provider.json` in
-the private engine data folder and pairs with the installed manifest. Removing the
-package through Atelier stops its memory requests. Stop the service and run
+Managed setup runs the service as a child of Atelier’s engine and exchanges
+requests through private pipes. It starts again when the profile opens. On Unix,
+the manual command creates `atelier-memory.sock` and
+`atelier-memory-provider.json` in the private engine data folder and pairs with
+the installed manifest. To remove a manual registration, stop the service and run
 `atelier-mem0 disconnect <engine-data-dir>` to clear the local registration. For a
 terminal-only profile, use an engine data folder with permissions `0700` and run
 `serve <engine-data-dir> --standalone`.
@@ -78,7 +82,8 @@ new chat for memory if the old chat lacks a stable Atelier project scope.
 
 From this directory, run `./build-package.sh <output-directory>`. The archive
 contains the verified UI entry and the native service for the build machine's
-platform. The service source and Cargo lockfile live in `service/`.
+platform. The service source and Cargo lockfile live in `service/`. The GitHub workflow builds
+and exercises native archives for Linux x86-64 and ARM64, macOS Apple Silicon, and Windows x64. Run `python3 smoke-managed.py <archive>` to verify the packaged executable.
 
 Run the local tests from this directory.
 

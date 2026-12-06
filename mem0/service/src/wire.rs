@@ -1,13 +1,19 @@
 use crate::{backend::Mem0, config::Settings, valid_project_id};
+#[cfg(unix)]
 use bytes::Bytes;
+#[cfg(unix)]
 use http_body_util::{BodyExt, Full, Limited};
-use hyper::{Method, Request, Response, StatusCode, body::Incoming, header::HeaderValue};
+#[cfg(unix)]
+use hyper::{Method, Request, Response, body::Incoming};
+use hyper::{StatusCode, header::HeaderValue};
 use serde::Deserialize;
 use serde_json::{Value, json};
+#[cfg(unix)]
 use std::convert::Infallible;
+#[cfg(unix)]
 use subtle::ConstantTimeEq;
 
-const MAX_BODY_BYTES: usize = 96 * 1024;
+pub const MAX_BODY_BYTES: usize = 96 * 1024;
 const QUERY_BYTES: usize = 2048;
 const INPUT_BYTES: usize = 6 * 1024;
 const PROJECT_EXTRACTION: &str = concat!(
@@ -26,6 +32,7 @@ const PERSONAL_EXTRACTION: &str = concat!(
 pub struct Provider {
     pub settings: Settings,
     pub backend: Option<Mem0>,
+    #[cfg(unix)]
     pub authorization: String,
 }
 
@@ -63,6 +70,7 @@ fn valid_scope(id: Option<&str>) -> bool {
     id.is_none_or(valid_project_id)
 }
 
+#[cfg(unix)]
 fn response(status: StatusCode, data: Option<Value>) -> Response<Full<Bytes>> {
     let mut reply = Response::new(Full::new(
         data.map_or_else(Bytes::new, |value| Bytes::from(value.to_string())),
@@ -75,6 +83,7 @@ fn response(status: StatusCode, data: Option<Value>) -> Response<Full<Bytes>> {
 }
 
 impl Provider {
+    #[cfg(unix)]
     pub async fn handle(
         &self,
         request: Request<Incoming>,
@@ -110,27 +119,33 @@ impl Provider {
             Ok(data) => data.to_bytes(),
             Err(_) => return Ok(response(StatusCode::PAYLOAD_TOO_LARGE, None)),
         };
-        let result = if context {
-            match serde_json::from_slice::<ContextRequest>(&data) {
+        let (status, body) = self.request(context, &data, key.as_ref()).await;
+        Ok(response(status, body))
+    }
+
+    pub async fn request(
+        &self,
+        context: bool,
+        data: &[u8],
+        key: Option<&HeaderValue>,
+    ) -> (StatusCode, Option<Value>) {
+        if context {
+            match serde_json::from_slice::<ContextRequest>(data) {
                 Ok(input)
                     if valid_scope(input.project_id.as_deref())
                         && input.query.len() <= QUERY_BYTES =>
                 {
-                    response(
-                        StatusCode::OK,
-                        Some(self.context(&input, key.as_ref()).await),
-                    )
+                    (StatusCode::OK, Some(self.context(&input, key).await))
                 }
-                _ => response(StatusCode::BAD_REQUEST, None),
+                _ => (StatusCode::BAD_REQUEST, None),
             }
         } else {
-            let status = match serde_json::from_slice::<CaptureRequest>(&data) {
-                Ok(input) => self.capture(input, key.as_ref()).await,
+            let status = match serde_json::from_slice::<CaptureRequest>(data) {
+                Ok(input) => self.capture(input, key).await,
                 Err(_) => StatusCode::BAD_REQUEST,
             };
-            response(status, None)
-        };
-        Ok(result)
+            (status, None)
+        }
     }
 
     async fn context(&self, request: &ContextRequest, key: Option<&HeaderValue>) -> Value {
