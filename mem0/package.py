@@ -42,7 +42,7 @@ def main():
                 pack.addfile(info, stream)
 
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-    archive.with_name(f"{name}.sha256").write_text(f"{digest}  {name}\n", encoding="ascii")
+    archive.with_name(f"{name}.sha256").write_text(f"{digest}  {name}\n", encoding="ascii", newline="\n")
     print(archive)
 
 
