@@ -4,9 +4,9 @@ Each official plugin has a separate repository in `alexandrie-dev`:
 
 | ID | Source repository |
 | --- | --- |
-| `cabinet` | `alexandrie-dev/atelier-plugin-cabinet` |
-| `carousel` | `alexandrie-dev/atelier-plugin-carousel` |
-| `mem0` | `alexandrie-dev/atelier-plugin-mem0` |
+| `cabinet` | [atelier-plugin-cabinet](https://github.com/alexandrie-dev/atelier-plugin-cabinet) |
+| `carousel` | [atelier-plugin-carousel](https://github.com/alexandrie-dev/atelier-plugin-carousel) |
+| `mem0` | [atelier-plugin-mem0](https://github.com/alexandrie-dev/atelier-plugin-mem0) |
 
 `marketplace-v2.json` on the `marketplace` branch is the catalog for new Atelier
 builds. It pins the repository, full commit SHA, manifest SHA-256, version, UI
