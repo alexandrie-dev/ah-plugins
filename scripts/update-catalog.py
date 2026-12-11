@@ -60,6 +60,8 @@ def release(root, catalog, name=None, description=None):
     ids = [item["id"] for item in catalog]
     if len(set(ids)) != len(ids):
         raise ValueError("Duplicate plugin ID in the catalog.")
+    if any(item.get("repository") == repository and item["id"] != ident for item in catalog):
+        raise ValueError("Each plugin must have its own repository.")
     previous = next((item for item in catalog if item["id"] == ident), {})
     current_digest = digest(manifest)
     if previous.get("version") == version and previous.get("digest") != current_digest:

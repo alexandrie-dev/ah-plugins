@@ -71,6 +71,8 @@ class CatalogTests(unittest.TestCase):
         self.git("remote", "set-url", "origin", "https://github.com/alexandrie-dev/example.git")
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             catalog.release(self.root, [{"id": "example"}, {"id": "example"}])
+        with self.assertRaisesRegex(ValueError, "own repository"):
+            catalog.release(self.root, [{"id": "other", "repository": "alexandrie-dev/example"}])
 
 
 if __name__ == "__main__":
